@@ -25,6 +25,7 @@ const healthRoutes = require('./modules/health/health.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const usersRoutes = require('./modules/users/users.routes');
 const donationsRoutes = require('./modules/donations/donations.routes');
+const statsRoutes = require('./modules/stats/stats.routes');
 const fundingRoutes = require('./modules/funding/funding.routes');
 const chatbotRoutes = require('./modules/chatbot/chatbot.routes');
 
@@ -92,6 +93,7 @@ app.use('/api/v1/users', usersRoutes);
 // primary (module convention) + the plan's /donation-requests alias.
 app.use('/api/v1/donations/requests', donationsRoutes);
 app.use('/api/v1/donation-requests', donationsRoutes);
+app.use('/api/v1/stats', statsRoutes);
 app.use('/api/v1/funding', fundingRoutes);
 app.use('/api/v1/chatbot', chatbotRoutes);
 

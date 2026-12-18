@@ -12,6 +12,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { REQUESTS_API } from '@/lib/constants';
+import { useAuth } from '@/lib/auth';
+import { isStaff } from '@/lib/request-permissions';
 import { useRequest } from '@/lib/use-requests';
 import Alert from '@/components/ui/Alert';
 import Spinner from '@/components/ui/Spinner';
@@ -21,9 +23,15 @@ import StatusBadge from '@/components/ui/StatusBadge';
 export default function EditDonationRequestPage() {
   const { id } = useParams();
   const router = useRouter();
+  const { user } = useAuth();
   const { request, loading, error, reload } = useRequest(id);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
+
+  // Staff edit from the all-requests list, donors from their own list.
+  const back = isStaff(user)
+    ? { href: '/dashboard/all-blood-donation-request', label: '← All requests' }
+    : { href: '/dashboard/my-donation-requests', label: '← My requests' };
 
   async function handleSave(values) {
     setSaved(false);
@@ -64,12 +72,8 @@ export default function EditDonationRequestPage() {
           <h1 className="text-2xl font-bold">Edit donation request</h1>
           <StatusBadge status={request.donationStatus} />
         </div>
-        <Link
-          href="/dashboard/my-donation-requests"
-          className="btn btn-ghost btn-sm"
-          data-testid="back-to-my-requests"
-        >
-          ← My requests
+        <Link href={back.href} className="btn btn-ghost btn-sm" data-testid="back-to-my-requests">
+          {back.label}
         </Link>
       </header>
 
@@ -89,7 +93,7 @@ export default function EditDonationRequestPage() {
           mode="edit"
           initial={request}
           onSubmit={handleSave}
-          onCancel={() => router.push('/dashboard/my-donation-requests')}
+          onCancel={() => router.push(back.href)}
         />
       </div>
 

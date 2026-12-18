@@ -16,7 +16,7 @@ import { REQUESTS_API } from './constants';
 /** Page size for "My donation requests" (small so pagination is reachable). */
 export const MY_REQUESTS_PAGE_SIZE = 5;
 
-export function useMyRequests({ page = 1, status = '', search = '' } = {}) {
+export function useMyRequests({ page = 1, status = '', search = '', limit = MY_REQUESTS_PAGE_SIZE } = {}) {
   const [requests, setRequests] = useState([]);
   const [meta, setMeta] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -28,7 +28,7 @@ export function useMyRequests({ page = 1, status = '', search = '' } = {}) {
     try {
       const params = new URLSearchParams();
       params.set('page', String(page));
-      params.set('limit', String(MY_REQUESTS_PAGE_SIZE));
+      params.set('limit', String(limit));
       if (status) params.set('donationStatus', status);
       if (search.trim()) params.set('search', search.trim());
       const res = await api.get(`${REQUESTS_API}/mine?${params}`);
@@ -36,6 +36,47 @@ export function useMyRequests({ page = 1, status = '', search = '' } = {}) {
       setMeta(res.meta);
     } catch (err) {
       setError(err.message || 'Could not load your donation requests');
+      setRequests([]);
+      setMeta(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, status, search, limit]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return { requests, meta, loading, error, reload: load };
+}
+
+/** Page size for the staff "all requests" list. */
+export const ALL_REQUESTS_PAGE_SIZE = 10;
+
+/**
+ * Staff list — GET /api/v1/donations/requests (admin + volunteer only;
+ * the server answers 403 for everyone else).
+ */
+export function useAllRequests({ page = 1, status = '', search = '' } = {}) {
+  const [requests, setRequests] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams();
+      params.set('page', String(page));
+      params.set('limit', String(ALL_REQUESTS_PAGE_SIZE));
+      if (status) params.set('donationStatus', status);
+      if (search.trim()) params.set('search', search.trim());
+      const res = await api.get(`${REQUESTS_API}?${params}`);
+      setRequests(res.data.requests);
+      setMeta(res.meta);
+    } catch (err) {
+      setError(err.message || 'Could not load the donation requests');
       setRequests([]);
       setMeta(null);
     } finally {

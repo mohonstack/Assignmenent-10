@@ -17,6 +17,12 @@ export const ROLES = ['donor', 'volunteer', 'admin'];
  *  plan's /api/v1/donation-requests alias for the same router). */
 export const REQUESTS_API = '/api/v1/donations/requests';
 
+/** User management API path (admin list / role / status). */
+export const USERS_API = '/api/v1/users';
+
+/** Dashboard statistics API path (admin + volunteer). */
+export const STATS_API = '/api/v1/stats';
+
 /** Canonical donation statuses — must match server donations.validation.js. */
 export const DONATION_STATUSES = ['pending', 'inprogress', 'done', 'canceled'];
 

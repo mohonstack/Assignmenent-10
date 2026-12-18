@@ -19,7 +19,10 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 ├── DEVELOPMENT_PLAN.md        # architecture, API design, build stages
 ├── README.md
 ├── client/                    # Next.js App Router (JSX) + Tailwind + DaisyUI
-│   ├── app/                   # routes: /, /login, /register, /dashboard/profile,
+│   ├── app/                   # routes: /, /login, /register, /dashboard,
+│   │                          #   /dashboard/profile,
+│   │                          #   /dashboard/all-users,
+│   │                          #   /dashboard/all-blood-donation-request,
 │   │                          #   /dashboard/create-donation-request,
 │   │                          #   /dashboard/my-donation-requests,
 │   │                          #   /dashboard/edit-donation-request/[id],
@@ -29,14 +32,17 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 │   │   │                      #   Modal, ConfirmDialog, Pagination, StatusBadge
 │   │   ├── profile/           # ProfileForm (reusable), ProfileHeader
 │   │   ├── requests/          # RequestForm, RequestsTable, RequestFilters
-│   │   └── layout/            # DashboardNav
+│   │   ├── dashboard/         # StatCard, StatusDonut, GroupBars
+│   │   └── layout/            # DashboardNav, DashboardSidebar, AccessDenied
 │   ├── lib/                   # api (JWT interceptor), auth, use-profile, state,
-│   │                          #   request-validation, request-permissions, use-requests
+│   │                          #   request-validation, request-permissions, use-requests,
+│   │                          #   dashboard-nav (role → nav), chart-data (pure),
+│   │                          #   use-stats
 │   └── tests/                 # unit tests + browser E2E (headless Edge)
 └── server/                    # Express API
     ├── server.js              # entry point: env → DB → HTTP → shutdown
     ├── .env.example           # environment template (copy to .env)
-    ├── tests/                 # auth + users + donations integration suites
+    ├── tests/                 # auth + users + donations + stats integration suites
     └── src/
         ├── app.js             # express wiring: cors → routes → 404 → errors
         ├── config/            # env.js (validated config), db.js (Mongo), cors.js
@@ -47,6 +53,7 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
             ├── auth/          # ✅ register / login / logout / me + Better Auth
             ├── users/         # ✅ profile, admin list, role & block management
             ├── donations/     # ✅ donation request CRUD + accept/done/cancel
+            ├── stats/         # ✅ dashboard statistics (staff-only)
             ├── funding/       # 🚧 scaffold
             └── chatbot/       # 🚧 scaffold
 ```
@@ -172,6 +179,7 @@ Base URL: `http://localhost:5000` · JSON only.
 | POST/PATCH | `…/requests/:id/done` | assigned donor, volunteer, admin | `inprogress → done` — bumps `donationCount`/`lastDonationDate` (rule 7) |
 | POST/PATCH | `…/requests/:id/cancel` | see matrix below | `pending` by requester/staff, `inprogress` by assigned/staff |
 | POST/PATCH | `…/requests/:id/status` | same actors as above | Generic setter (`inprogress`/`done`/`canceled` — not `pending`) |
+| GET | `/api/v1/stats/dashboard` | admin, volunteer | Dashboard statistics: `totalDonors`, `totalFunding` (0 while the funding module is a scaffold), `totalDonationRequests`, plus chart distributions `requestsByStatus` (0-filled) and `donorsByBloodGroup` |
 
 The same router is also mounted at the plan's alias **`/api/v1/donation-requests`** — every path above works under either prefix.
 
@@ -211,6 +219,7 @@ Unknown routes return `404` through the centralized error handler; invalid paylo
 - **Never trusted from the client:** `role` and `status` are declared `input: false` *and* forced by a `databaseHooks.user.create.before` hook (new users are always `role: donor`, `status: active`). `requireAuth` re-reads the user from the DB on **every** request, so a block or role change applies immediately — not after the token expires.
 - **Blocked users:** `requireAuth` returns `403` on every protected route, and login refuses to issue credentials (the just-created session is revoked). A *wrong* password still returns the generic `401` so a block never reveals that an account exists.
 - **Role middleware:** `requireRole('admin', …)` plus presets `requireDonor` / `requireVolunteer` / `requireAdmin` / `requireStaff` — always used after `requireAuth`.
+- **Dashboard enforcement is server-side:** `GET /api/v1/stats/dashboard` requires `requireStaff`, the users directory/role/status endpoints require `requireAdmin`, and the staff-wide request list requires `requireStaff` — hiding the sidebar links in the client is only a convenience, never the security boundary.
 - **No secrets in output:** responses pass through a field whitelist (no password material, no session token, no signature); startup logs redact `***REDACTED***`; request bodies are never logged.
 
 ```js
@@ -227,7 +236,24 @@ router.get('/admin/stats', requireAuth, requireAdmin, controller.stats);
 - **Auth uses the existing system** — `lib/auth.jsx` (`AuthProvider` / `useAuth`) calls `POST /api/v1/auth/{register,login,logout}` and `GET /api/v1/auth/me`; the JWT is stored in `localStorage` and attached by `lib/api.js`, which refreshes an expired token once from the Better Auth session cookie (`GET /api/auth/token`) before giving up.
 - **Single API instance** — `lib/api.js` is the only place that talks to the server (`credentials: 'include'`, `Authorization: Bearer …`, errors normalised to `ApiError` with `message` + field `errors`).
 - **Reusable components** — `components/ui/` (`Button`, `FormField`, `Alert`, `Avatar`, `Spinner`) and `components/profile/` (`ProfileForm`, `ProfileHeader`).
-- **Route guard** — `app/dashboard/layout.jsx` redirects unauthenticated visitors to `/login`.
+- **Route guards** — `app/dashboard/layout.jsx` redirects unauthenticated visitors to `/login`; restricted pages additionally check `canAccessRoute(role, path)` from `lib/dashboard-nav.js` and render `AccessDenied` instead (the server enforces the same rules on every API call).
+
+### Role-based dashboard shell
+
+Every `/dashboard/*` page shares one responsive layout:
+
+- **Desktop (≥ `md`)** — fixed left sidebar with the brand, the role's nav links, the signed-in user's card and `Logout`.
+- **Mobile (< `md`)** — topbar with a hamburger that opens a drawer over a dimmed overlay; picking a link or tapping the overlay closes it.
+- **Nav by role** (`lib/dashboard-nav.js`, deny-by-default and unit-tested):
+  - **donor** → Dashboard · My Requests · Create Request · Profile
+  - **volunteer** → Dashboard · All Requests · Profile (no user management)
+  - **admin** → Dashboard · All Users · All Requests · Profile
+- `GET /dashboard/all-users` is admin-only and `/dashboard/all-blood-donation-request` is admin+volunteer; donors who open either URL get the `AccessDenied` panel.
+
+### `/dashboard` home
+
+- **Donor** — welcome message, then the **3 most recent personal requests** with a `View all requests` button; when there are none the recent section is hidden and an empty-state CTA is shown instead.
+- **Admin / volunteer** — three statistics cards (**total donors**, **total funding**, **total donation requests**) fed by `GET /api/v1/stats/dashboard`, plus two dependency-free charts: a status donut (`components/dashboard/StatusDonut`) and donors-by-blood-group bars (`components/dashboard/GroupBars`), both fed by pure helpers in `lib/chart-data.js`.
 
 ### `/dashboard/profile`
 
@@ -246,32 +272,45 @@ Four routes built from shared pieces (`components/requests/` + `components/ui/{M
 
 Rules live in pure modules so they are unit-testable: `lib/request-validation.js` (field rules, mirroring the API) and `lib/request-permissions.js` (who may see Accept/Done/Cancel/Edit/Delete per status & role — the rule 3–7 matrix). Data fetching is centralised in `lib/use-requests.js`; the dashboard nav links to all pages, and login/register honour a sanitised `?next=` return path.
 
+### Management pages
+
+| Route | Role | What it does |
+|---|---|---|
+| `/dashboard/all-users` | admin | Directory with search + status/role filters and pagination; block ↔ unblock and promote to volunteer/admin through confirmation dialogs (self-row actions are disabled — the server refuses self-changes too) |
+| `/dashboard/all-blood-donation-request` | admin, volunteer | Every request with the requester column, status filter + search + pagination; row actions come from `lib/request-permissions.js`, so volunteers get status transitions only (accept/done/cancel) while admins additionally get edit/delete |
+
+Both pages show loading spinners, empty states ("no matches") and dismissible success/error flashes; mutations refetch the list through a `reloadKey`.
+
 ```bash
 cd client
-npm test                        # profile-state (21) + request-rules (70)
+npm test                        # profile-state (21) + request-rules (70) + dashboard-rules (60)
 node tests/e2e.mjs              # profile E2E  (37 checks, headless Edge)
 node tests/e2e-requests.mjs     # requests E2E (73 checks; APP_URL to override :3000)
+node tests/e2e-dashboard.mjs    # dashboard E2E (68 checks; APP_URL=http://localhost:3001)
 ```
 
 ## Tests
 
 Integration suites are dependency-free (plain Node + `fetch`) and run against the live server.
 
-**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **290 assertions**:
+**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **305 assertions**:
 
 - `test:auth` — **62 assertions**: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, Origin-based CSRF rejection.
 - `test:users` — **81 assertions**: own-profile read/update, email read-only (payload ignored, DB unchanged), hostile-field stripping, avatar failure is all-or-nothing, admin list + active/blocked/search/role filters + pagination, access control (donor 403, unauthenticated 401), detail 400/404, donor → volunteer/admin role changes, unauthorized role changes blocked (403), self-role-change and self-block refused (403), blocked users rejected on every protected operation (403) and restored after unblock.
 - `test:donations` — **147 assertions**: create with token-derived ownership (hostile `requesterId`/`donationStatus` stripped, default `pending`), all field validations incl. `donationDate` calendar check, list/mine pagination + status/search filters, owner-vs-staff access matrix (rules 2–5), update/delete rules, accept (rules 6, 8 — including a **concurrent double-accept race** → exactly one `200` + one `409`), done side effects (rule 7), cancel matrix, generic `/status` endpoint + aliases, and the `/api/v1/donation-requests` alias mount.
+- `test:stats` — **15 assertions**: `GET /api/v1/stats/dashboard` access (401 / donor 403 / admin 200 / volunteer 200), payload shape (three totals + `requestsByStatus` + `donorsByBloodGroup`), consistency (status counts sum to the request total, blood-group counts never exceed the donor total, funding stays 0 while the funding module is a scaffold) and admin/volunteer payload parity.
 
-**Client** (`cd client && npm test`) — **91 assertions**:
+**Client** (`cd client && npm test`) — **151 assertions**:
 
 - `profile-state` — **21**: reducer transitions for view → edit → saving → success/error → view.
 - `request-rules` — **70**: validation rules (mirroring the API) and the permission matrix for every (role × status × action) combination — accept/done/cancel/edit/delete visibility per rules 3–7.
+- `dashboard-rules` — **60**: role → sidebar navigation (deny-by-default route access, donor fallback, unique testids), active-path matching, donut segments (percentages, colours, zero-fill), bar rows (sorting, shares) and funding formatting.
 
 **Browser E2E** (headless Edge over CDP; both servers must run):
 
 - `node tests/e2e.mjs` — **37 checks**: profile register → disabled-by-default form, email non-editable in edit mode, save + persistence after reload, cancel reverts, loading state on a throttled network, error state when ImageBB is unconfigured (input preserved, no key leak), logout/login round-trip, and the unauthenticated route guard.
 - `node tests/e2e-requests.mjs` — **73 checks**: register/nav, create with client validation, status filters, server pagination (2 pages), edit round-trip, delete via confirmation modal + pagination recalculation, owner detail permissions (never sees Accept on own request), signed-out CTA (no data leak), `?next=` login return, donor accept → done flow, third-donor limits, volunteer status-only rights (rule 5), admin full rights (rule 4), logout.
+- `node tests/e2e-dashboard.mjs` — **68 checks**: donor home (welcome, ≤3 recent requests, View-all, empty state hides the recent section, AccessDenied on staff pages), admin statistics cards + donut + bars, `/dashboard/all-users` (search, role/status filters, block → confirm → flash, unblock, promote to volunteer, self-row actions disabled), volunteer parity + status-only actions on all requests (accept/cancel work, no Edit/Delete on others' rows, never Accept own), admin delete via confirmation modal, and the mobile drawer (hamburger, overlay, role-based links, desktop restore).
 
 ## Module Conventions
 
