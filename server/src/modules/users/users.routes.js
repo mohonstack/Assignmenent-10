@@ -1,21 +1,61 @@
 /**
- * Users module — SCAFFOLD ONLY (not implemented yet).
+ * Users module — profile and user management.
  *
- * Planned endpoints (see DEVELOPMENT_PLAN.md §7.2):
- *   GET    /api/v1/users/me
- *   PATCH  /api/v1/users/me
- *   GET    /api/v1/users            (volunteer, admin)
- *   PATCH  /api/v1/users/:id/role   (admin)
- *   PATCH  /api/v1/users/:id/status (admin)
+ *   GET    /api/v1/users/me           auth          own profile
+ *   PATCH  /api/v1/users/me           auth          update name/avatar/blood
+ *                                                   group/district/upazila
+ *                                                   (email is read-only)
+ *   GET    /api/v1/users              admin+vol.    list + search/filters/page
+ *   GET    /api/v1/users/:id          admin+vol.    user detail
+ *   PATCH  /api/v1/users/:id/role     admin         change role
+ *   PATCH  /api/v1/users/:id/status   admin         block / unblock
  *
- * Planned files: users.controller.js, users.service.js, users.model.js, users.validation.js
+ * Authorization model:
+ *   requireAuth  → JWT verified, user re-read from DB, blocked users → 403
+ *   requireStaff → admin or volunteer (read-only directory access)
+ *   requireAdmin → admin only (role/status changes)
+ *   service      → nobody may change their own role or block themselves
+ *
+ * `/me` is registered before `/:id` so it never matches the id route.
  */
 const router = require('express').Router();
-const ApiError = require('../../utils/ApiError');
 
-// Express 5 no longer supports '*' paths — router.use() matches everything.
-router.use((req, res, next) => {
-  next(ApiError.notImplemented('users module: not implemented yet'));
-});
+const validate = require('../../middleware/validate.middleware');
+const requireAuth = require('../../middleware/auth.middleware');
+const { requireAdmin, requireStaff } = require('../../middleware/role.middleware');
+const controller = require('./users.controller');
+const {
+  updateProfileSchema,
+  listUsersQuerySchema,
+  userIdParams,
+  changeRoleSchema,
+  changeStatusSchema,
+} = require('./users.validation');
+
+// ── Own profile (any authenticated, non-blocked user) ───────────────────────
+router.get('/me', requireAuth, controller.getMe);
+router.patch('/me', requireAuth, validate(updateProfileSchema), controller.updateMe);
+
+// ── Directory (admin / volunteer) ───────────────────────────────────────────
+router.get('/', requireAuth, requireStaff, validate(listUsersQuerySchema, 'query'), controller.list);
+router.get('/:id', requireAuth, requireStaff, validate(userIdParams, 'params'), controller.getById);
+
+// ── Admin actions ───────────────────────────────────────────────────────────
+router.patch(
+  '/:id/role',
+  requireAuth,
+  requireAdmin,
+  validate(userIdParams, 'params'),
+  validate(changeRoleSchema),
+  controller.changeRole
+);
+router.patch(
+  '/:id/status',
+  requireAuth,
+  requireAdmin,
+  validate(userIdParams, 'params'),
+  validate(changeStatusSchema),
+  controller.changeStatus
+);
 
 module.exports = router;

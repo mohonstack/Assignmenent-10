@@ -1,0 +1,14 @@
+/** Shared constants for the client. */
+
+/** API base URL (no trailing slash). */
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(/\/$/, '');
+
+/** localStorage keys (the JWT + cached user for instant UI paint). */
+export const TOKEN_KEY = 'blood_donation_token';
+export const USER_KEY = 'blood_donation_user';
+
+/** The eight blood groups — must match server/src/modules/auth/auth.validation.js. */
+export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+
+/** Application roles — must match the server's role enum. */
+export const ROLES = ['donor', 'volunteer', 'admin'];

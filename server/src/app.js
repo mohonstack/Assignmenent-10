@@ -59,10 +59,12 @@ app.use((req, res, next) => {
 });
 
 // ── Body parsing ───────────────────────────────────────────────────────────
-// Registration carries a base64 avatar, so /api/v1/auth needs a larger limit
-// than the rest of the API. body-parser skips a body it has already parsed,
-// so the narrower parser never re-reads an auth request.
+// Registration and profile edits carry a base64 avatar, so /api/v1/auth and
+// /api/v1/users need a larger limit than the rest of the API. body-parser
+// skips a body it has already parsed, so the narrower parser never re-reads
+// an auth/users request.
 app.use('/api/v1/auth', express.json({ limit: '2mb' }));
+app.use('/api/v1/users', express.json({ limit: '2mb' }));
 app.use('/api/v1', express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 

@@ -2,7 +2,7 @@
 
 Full-stack blood donation platform: donor search, donation requests, blogs, fundraising campaigns (SSLCommerz), role-based dashboards, and an AI donation assistant.
 
-**Status:** Stage 1 — backend foundation complete. See [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md) for the full build plan.
+**Status:** Stages 1–2 complete — auth/roles, user management & profile APIs, plus the Next.js client foundation with `/dashboard/profile`. See [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md) for the full build plan.
 
 ## Tech Stack
 
@@ -18,18 +18,27 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 ```
 ├── DEVELOPMENT_PLAN.md        # architecture, API design, build stages
 ├── README.md
-└── server/                    # Express API (this stage)
+├── client/                    # Next.js App Router (JSX) + Tailwind + DaisyUI
+│   ├── app/                   # routes: /, /login, /register, /dashboard/profile
+│   ├── components/
+│   │   ├── ui/                # Button, FormField, Alert, Avatar, Spinner
+│   │   ├── profile/           # ProfileForm (reusable), ProfileHeader
+│   │   └── layout/            # DashboardNav
+│   ├── lib/                   # api (JWT interceptor), auth, use-profile, state
+│   └── tests/                 # reducer unit tests + browser E2E (headless Edge)
+└── server/                    # Express API
     ├── server.js              # entry point: env → DB → HTTP → shutdown
     ├── .env.example           # environment template (copy to .env)
+    ├── tests/                 # auth + users integration suites (plain Node)
     └── src/
         ├── app.js             # express wiring: cors → routes → 404 → errors
         ├── config/            # env.js (validated config), db.js (Mongo), cors.js
-        ├── middleware/        # validate, requestLogger, notFound, error
+        ├── middleware/        # auth (JWT), role, validate, logger, error
         ├── utils/             # ApiError, asyncHandler, logger, response, validator
         └── modules/
             ├── health/        # GET /api/health (routes → controller → service)
-            ├── auth/          # 🚧 scaffold
-            ├── users/         # 🚧 scaffold
+            ├── auth/          # ✅ register / login / logout / me + Better Auth
+            ├── users/         # ✅ profile, admin list, role & block management
             ├── donations/     # 🚧 scaffold
             ├── funding/       # 🚧 scaffold
             └── chatbot/       # 🚧 scaffold
@@ -46,18 +55,25 @@ Every module follows the same pattern once implemented:
 
 ### Setup
 
+**Server** (terminal 1):
+
 ```bash
 cd server
 npm install
-cp .env.example .env      # then fill in DATABASE_URI
-npm run dev               # auto-reload via node --watch
+cp .env.example .env      # then fill in DATABASE_URI + BETTER_AUTH_SECRET
+npm start                 # or: npm run dev (auto-reload)
 ```
 
-Production:
+**Client** (terminal 2):
 
 ```bash
-npm start
+cd client
+npm install
+npm run dev               # http://localhost:3000 (Next.js dev)
+# production-style: npm run build && npm start
 ```
+
+The client defaults to `http://localhost:5000`; override with `NEXT_PUBLIC_API_URL` (see `client/.env.example`).
 
 ### Verify
 
@@ -99,6 +115,12 @@ Defined in `server/.env.example` — copy it to `server/.env` (git-ignored).
 | `IMAGEBB_API_KEY` | for avatars | ImageBB upload key — only needed when registering with an `avatar` |
 | `JWT_SECRET`, `SSLCOMMERZ_STORE_PASSWORD`, `AI_API_KEY` | later stages | Secrets — placeholders only until those modules are built |
 
+**Client** (`client/.env.example`, optional — defaults work for local dev):
+
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | API base URL (default `http://localhost:5000`) |
+
 **Security rules enforced in code:**
 - Secrets live only in `.env` (`.gitignore` excludes `.env`, keeps `.env.example`).
 - Startup logs print `safeSummary()` — secret-looking keys are `***REDACTED***`.
@@ -127,6 +149,12 @@ Base URL: `http://localhost:5000` · JSON only.
 | POST | `/api/v1/auth/login` | public | Email + password → user + JWT + session cookie |
 | POST | `/api/v1/auth/logout` | public | Revokes the session, clears the cookie (idempotent) |
 | GET | `/api/v1/auth/me` | Bearer JWT | Current user — identity comes from the token, role/status re-read from the DB |
+| GET | `/api/v1/users/me` | Bearer JWT | Own profile (requirement: get the authenticated user's profile) |
+| PATCH | `/api/v1/users/me` | Bearer JWT | Update **name, avatar, blood group, district, upazila** — `email` is read-only and `role`/`status`/`donationCount` are stripped |
+| GET | `/api/v1/users` | admin, volunteer | Directory with `?search=&status=&role=&bloodGroup=&page=&limit=` (active/blocked filter) + `meta` pagination |
+| GET | `/api/v1/users/:id` | admin, volunteer | User detail (malformed id → `400`, missing → `404`) |
+| PATCH | `/api/v1/users/:id/role` | **admin** | Change role (donor → volunteer/admin, …); self-change → `403` |
+| PATCH | `/api/v1/users/:id/status` | **admin** | Block / unblock; self-block → `403` |
 
 **Better Auth native endpoints** (mounted at `/api/auth`, used by the browser client):
 `POST /sign-up/email`, `POST /sign-in/email`, `POST /sign-out`, `GET /get-session`, `GET /token`, `GET /jwks`.
@@ -136,7 +164,6 @@ State-changing ones enforce the Origin header against `trustedOrigins` (CSRF); G
 
 | Prefix | Planned for |
 |---|---|
-| `/api/v1/users` | Profiles, admin user management, donor search |
 | `/api/v1/donations` | Donation requests + donor search |
 | `/api/v1/funding` | Campaigns + SSLCommerz payments |
 | `/api/v1/chatbot` | AI blood-donation assistant |
@@ -159,17 +186,37 @@ const { requireAdmin } = require('./middleware/role.middleware');
 router.get('/admin/stats', requireAuth, requireAdmin, controller.stats);
 ```
 
-## Tests
+## Client
 
-Integration suite (no test framework — plain Node + `fetch`):
+`client/` is a Next.js App Router app (JSX, Tailwind + DaisyUI with a custom red **blood** theme).
+
+- **Auth uses the existing system** — `lib/auth.jsx` (`AuthProvider` / `useAuth`) calls `POST /api/v1/auth/{register,login,logout}` and `GET /api/v1/auth/me`; the JWT is stored in `localStorage` and attached by `lib/api.js`, which refreshes an expired token once from the Better Auth session cookie (`GET /api/auth/token`) before giving up.
+- **Single API instance** — `lib/api.js` is the only place that talks to the server (`credentials: 'include'`, `Authorization: Bearer …`, errors normalised to `ApiError` with `message` + field `errors`).
+- **Reusable components** — `components/ui/` (`Button`, `FormField`, `Alert`, `Avatar`, `Spinner`) and `components/profile/` (`ProfileForm`, `ProfileHeader`).
+- **Route guard** — `app/dashboard/layout.jsx` redirects unauthenticated visitors to `/login`.
+
+### `/dashboard/profile`
+
+Profile information rendered in a **disabled form by default**; `Edit profile` enables the editable fields, `Save changes` persists (`PATCH /api/v1/users/me`) and `Cancel` reverts. **Email is always disabled** (read-only). Loading, success and error states are all shown (initial fetch spinner, save spinner, dismissible success/error alerts). Form transitions live in a pure reducer (`lib/profile-state.js`) so they are unit-testable.
 
 ```bash
-cd server
-npm start              # terminal 1 — server must be running
-npm test               # terminal 2 — 62 assertions
+cd client
+npm test        # reducer state-machine tests
+node tests/e2e.mjs   # full browser E2E (headless Edge via CDP; both servers must run)
 ```
 
-Covers: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, and Origin-based CSRF rejection.
+## Tests
+
+Integration suites are dependency-free (plain Node + `fetch`) and run against the live server.
+
+**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`):
+
+- `test:auth` — **62 assertions**: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, Origin-based CSRF rejection.
+- `test:users` — **81 assertions**: own-profile read/update, email read-only (payload ignored, DB unchanged), hostile-field stripping, avatar failure is all-or-nothing, admin list + active/blocked/search/role filters + pagination, access control (donor 403, unauthenticated 401), detail 400/404, donor → volunteer/admin role changes, unauthorized role changes blocked (403), self-role-change and self-block refused (403), blocked users rejected on every protected operation (403) and restored after unblock.
+
+**Client** (`cd client && npm test`): reducer transitions for view → edit → saving → success/error → view.
+
+**Browser E2E** (`cd client && node tests/e2e.mjs`): drives a real headless Edge over the DevTools protocol — register through the UI, disabled-by-default form, email non-editable in edit mode, save + persistence after reload, cancel reverts, loading state on a throttled network, error state when ImageBB is unconfigured (input preserved, no key leak), logout/login round-trip, and the unauthenticated route guard.
 
 ## Module Conventions
 
@@ -182,4 +229,4 @@ Covers: registration (incl. hostile `role`/`status`/`donationCount` injection), 
 ## Roadmap
 
 Stages 0–9 are documented in [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md):
-foundation (✅) → auth/roles (✅) → users & donor search → donation requests → ImageBB + blogs → SSLCommerz → stats + chatbot → Next.js client → hardening & deploy.
+foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests → ImageBB + blogs → SSLCommerz → stats + chatbot → Next.js client foundation (✅) + feature slices → hardening & deploy.

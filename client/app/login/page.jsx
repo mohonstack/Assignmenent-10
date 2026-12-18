@@ -1,0 +1,100 @@
+'use client';
+
+/**
+ * Sign-in page — uses the existing auth system
+ * (POST /api/v1/auth/login via useAuth().login).
+ */
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useAuth } from '@/lib/auth';
+import Alert from '@/components/ui/Alert';
+import Button from '@/components/ui/Button';
+import FormField from '@/components/ui/FormField';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const { login } = useAuth();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError(null);
+    if (!email.trim() || !password) {
+      setError('Email and password are required');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password);
+      router.replace('/dashboard/profile');
+    } catch (err) {
+      setError(err?.message || 'Sign in failed');
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen flex items-center justify-center px-4">
+      <div className="card bg-base-100 shadow-xl w-full max-w-md">
+        <div className="card-body gap-4">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold text-primary">Welcome back</h1>
+            <p className="text-sm text-base-content/70">Sign in to your blood donation account</p>
+          </div>
+
+          {error && (
+            <Alert tone="error" onDismiss={() => setError(null)}>
+              {error}
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3" noValidate>
+            <FormField label="Email" htmlFor="login-email" required>
+              {(p) => (
+                <input
+                  {...p}
+                  type="email"
+                  className="input input-bordered w-full"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                />
+              )}
+            </FormField>
+
+            <FormField label="Password" htmlFor="login-password" required>
+              {(p) => (
+                <input
+                  {...p}
+                  type="password"
+                  className="input input-bordered w-full"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                />
+              )}
+            </FormField>
+
+            <Button type="submit" loading={submitting} block>
+              {submitting ? 'Signing in…' : 'Sign in'}
+            </Button>
+          </form>
+
+          <p className="text-center text-sm text-base-content/70">
+            No account yet?{' '}
+            <Link href="/register" className="link link-primary">
+              Create one
+            </Link>
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
