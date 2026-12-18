@@ -59,6 +59,11 @@ function errorHandler(err, req, res, next) {
     message = 'Invalid JSON in request body';
   }
 
+  if (err.type === 'entity.too.large') {
+    statusCode = 413;
+    message = 'Request body is too large';
+  }
+
   // Operational errors (ApiError, validation…) are expected → warn, no stack.
   // Unexpected 5xx → error level with stack (dev only in the response body).
   const isOperational = err.isOperational === true;

@@ -1,12 +1,21 @@
 /**
  * Express application assembly (framework wiring only — no business logic).
- * Order matters: cors → body parsing → logging → routes → 404 → error handler.
+ *
+ * Order matters:
+ *   cors → logging → Better Auth (needs the RAW body and the full
+ *   "/api/auth/..." path) → body parsing → routes → 404 → error handler.
+ *
+ * NOTE: requiring this module builds the Better Auth instance, which touches
+ * MongoDB during construction. connectDB() must therefore run first — see
+ * server.js.
  */
 const express = require('express');
 const cors = require('cors');
+const { toNodeHandler } = require('better-auth/node');
 
 const env = require('./config/env');
 const { corsOptions } = require('./config/cors');
+const { auth } = require('./lib/better-auth');
 
 const requestLogger = require('./middleware/requestLogger.middleware');
 const notFound = require('./middleware/notFound.middleware');
@@ -29,9 +38,33 @@ app.set('trust proxy', env.TRUST_PROXY);
 app.disable('x-powered-by');
 
 app.use(cors(corsOptions));
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(requestLogger);
+
+// ── Better Auth ────────────────────────────────────────────────────────────
+// Two constraints, both verified against better-auth@1.7.30:
+//   1. It reads the raw request body itself, so it must run BEFORE
+//      express.json() — otherwise the stream is already consumed.
+//   2. Its router rejects any URL that does not start with the auth base
+//      path ("/api/auth"), but Express's app.use('/api/auth', ...) trims that
+//      prefix off req.url. So the handler is mounted un-pathed and filtered
+//      by hand, leaving req.url untouched.
+const AUTH_PREFIX = '/api/auth';
+const authHandler = toNodeHandler(auth);
+
+app.use((req, res, next) => {
+  if (req.url !== AUTH_PREFIX && !req.url.startsWith(`${AUTH_PREFIX}/`)) {
+    return next();
+  }
+  return authHandler(req, res).catch(next);
+});
+
+// ── Body parsing ───────────────────────────────────────────────────────────
+// Registration carries a base64 avatar, so /api/v1/auth needs a larger limit
+// than the rest of the API. body-parser skips a body it has already parsed,
+// so the narrower parser never re-reads an auth request.
+app.use('/api/v1/auth', express.json({ limit: '2mb' }));
+app.use('/api/v1', express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Root banner (helps confirm the API base URL after deploy).
 app.get('/', (req, res) => {
@@ -43,6 +76,7 @@ app.get('/', (req, res) => {
       version,
       environment: env.NODE_ENV,
       health: '/api/health',
+      auth: AUTH_PREFIX,
       v1: '/api/v1',
     },
   });

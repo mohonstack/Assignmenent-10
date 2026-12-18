@@ -86,10 +86,17 @@ const config = {
   // Behind Render/Vercel/etc. proxies need this for correct protocol detection.
   TRUST_PROXY: readBoolean('TRUST_PROXY', IS_PRODUCTION),
 
+  // Better Auth — secret is required (fails fast in production).
+  BETTER_AUTH_SECRET: read('BETTER_AUTH_SECRET', { required: true }),
+  BETTER_AUTH_URL: read('BETTER_AUTH_URL', {
+    required: true,
+    fallback: 'http://localhost:5000',
+  }),
+  // Access-token lifetime signed by the Better Auth JWT plugin.
+  AUTH_JWT_EXPIRATION: read('AUTH_JWT_EXPIRATION', { fallback: '15m' }),
+
   // Secrets reserved for later stages (validated when those modules land).
   JWT_SECRET: read('JWT_SECRET'),
-  BETTER_AUTH_SECRET: read('BETTER_AUTH_SECRET'),
-  BETTER_AUTH_URL: read('BETTER_AUTH_URL', { fallback: 'http://localhost:5000' }),
   IMAGEBB_API_KEY: read('IMAGEBB_API_KEY'),
   SSLCOMMERZ_STORE_ID: read('SSLCOMMERZ_STORE_ID'),
   SSLCOMMERZ_STORE_PASSWORD: read('SSLCOMMERZ_STORE_PASSWORD'),

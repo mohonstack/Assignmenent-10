@@ -3,7 +3,6 @@
  * Loads env config → connects MongoDB → starts HTTP server → handles shutdown.
  */
 const env = require('./src/config/env');
-const app = require('./src/app');
 const logger = require('./src/utils/logger');
 const { connectDB, disconnectDB } = require('./src/config/db');
 const { allowedOrigins } = require('./src/config/cors');
@@ -15,7 +14,11 @@ async function bootstrap() {
     `CORS allowed origins: ${allowedOrigins.length ? allowedOrigins.join(', ') : '(none configured — set CLIENT_URL)'}`
   );
 
+  // connectDB() MUST come first: requiring ./src/app builds the Better Auth
+  // instance, which touches MongoDB while setting up its adapter/indexes.
   await connectDB();
+
+  const app = require('./src/app');
 
   const server = app.listen(env.PORT, () => {
     logger.info(`API ready → http://localhost:${env.PORT}`);

@@ -1,20 +1,20 @@
 /**
- * Auth module — SCAFFOLD ONLY (not implemented yet).
+ * Auth routes — registration, login, logout and the current profile.
  *
- * Planned endpoints (Better Auth + JWT, see DEVELOPMENT_PLAN.md §5):
- *   POST   /api/v1/auth/register
- *   POST   /api/v1/auth/login
- *   POST   /api/v1/auth/logout
- *   GET    /api/v1/auth/me
- *
- * Planned files: auth.controller.js, auth.service.js, auth.model.js, auth.validation.js
+ * Better Auth's own endpoints (sign-up/sign-in/sign-out/get-session/token/jwks)
+ * are mounted separately at /api/auth — see app.js. These routes wrap them so
+ * the API can upload the avatar through ImageBB and return a single JSON body.
  */
 const router = require('express').Router();
-const ApiError = require('../../utils/ApiError');
 
-// Express 5 no longer supports '*' paths — router.use() matches everything.
-router.use((req, res, next) => {
-  next(ApiError.notImplemented('auth module: not implemented yet'));
-});
+const validate = require('../../middleware/validate.middleware');
+const requireAuth = require('../../middleware/auth.middleware');
+const controller = require('./auth.controller');
+const { registerSchema, loginSchema } = require('./auth.validation');
+
+router.post('/register', validate(registerSchema), controller.register);
+router.post('/login', validate(loginSchema), controller.login);
+router.post('/logout', controller.logout);
+router.get('/me', requireAuth, controller.me);
 
 module.exports = router;
