@@ -88,7 +88,10 @@ app.get('/', (req, res) => {
 app.use('/api/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', usersRoutes);
-app.use('/api/v1/donations', donationsRoutes);
+// Donation request routes are defined with bare paths and mounted twice:
+// primary (module convention) + the plan's /donation-requests alias.
+app.use('/api/v1/donations/requests', donationsRoutes);
+app.use('/api/v1/donation-requests', donationsRoutes);
 app.use('/api/v1/funding', fundingRoutes);
 app.use('/api/v1/chatbot', chatbotRoutes);
 

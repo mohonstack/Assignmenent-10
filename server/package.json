@@ -7,9 +7,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "npm run test:auth && npm run test:users",
+    "test": "npm run test:auth && npm run test:users && npm run test:donations",
     "test:auth": "node --env-file-if-exists=.env tests/auth.integration.mjs",
-    "test:users": "node --env-file-if-exists=.env tests/users.integration.mjs"
+    "test:users": "node --env-file-if-exists=.env tests/users.integration.mjs",
+    "test:donations": "node --env-file-if-exists=.env tests/donations.integration.mjs"
   },
   "keywords": [
     "blood-donation",

@@ -1,22 +1,69 @@
 /**
- * Donations module — SCAFFOLD ONLY (not implemented yet).
+ * Donations module routes — bare paths (mounted in app.js).
  *
- * Planned endpoints (see DEVELOPMENT_PLAN.md §7.3–7.4):
- *   GET    /api/v1/donations/donors                 (public donor search)
- *   POST   /api/v1/donations/requests               (create request)
- *   GET    /api/v1/donations/requests               (volunteer, admin)
- *   GET    /api/v1/donations/requests/mine
- *   PATCH  /api/v1/donations/requests/:id/status
+ * Mounted at BOTH:
+ *   /api/v1/donations/requests     (primary)
+ *   /api/v1/donation-requests      (alias from DEVELOPMENT_PLAN.md §7.4)
  *
- * Planned files: donations.controller.js, donations.service.js,
- *                donationRequest.model.js, donations.validation.js
+ * Access matrix (assignment rules 3–8):
+ *   POST   /                auth (active users — rule 2, blocked → 403)
+ *   GET    /                volunteer, admin (rule 5 — view all)
+ *   GET    /mine            auth (own requests only)
+ *   GET    /:id             auth (any authenticated user)
+ *   PATCH  /:id             owner or admin (rule 3/4 — volunteers: status only)
+ *   DELETE /:id             owner or admin
+ *   POST|PATCH /:id/accept  auth — pending → inprogress, atomic (rules 6, 8)
+ *   POST|PATCH /:id/done    assigned donor, volunteer, admin (rule 7 + 4/5)
+ *   POST|PATCH /:id/cancel  pending: requester/staff · inprogress: assigned/staff
+ *   POST|PATCH /:id/status  generic setter — same actors, target from body
+ *
+ * `/mine` is registered before `/:id` so the literal path wins.
  */
 const router = require('express').Router();
-const ApiError = require('../../utils/ApiError');
 
-// Express 5 no longer supports '*' paths — router.use() matches everything.
-router.use((req, res, next) => {
-  next(ApiError.notImplemented('donations module: not implemented yet'));
-});
+const requireAuth = require('../../middleware/auth.middleware');
+const { requireStaff } = require('../../middleware/role.middleware');
+const validate = require('../../middleware/validate.middleware');
+const controller = require('./donations.controller');
+const {
+  createRequestSchema,
+  updateRequestSchema,
+  listRequestsQuerySchema,
+  requestIdParams,
+  changeStatusSchema,
+} = require('./donations.validation');
+
+const byId = [requireAuth, validate(requestIdParams, 'params')];
+
+// ── Collection ───────────────────────────────────────────────────────────────
+router.post('/', requireAuth, validate(createRequestSchema), controller.create);
+router.get('/', requireAuth, requireStaff, validate(listRequestsQuerySchema, 'query'), controller.list);
+router.get('/mine', requireAuth, validate(listRequestsQuerySchema, 'query'), controller.mine);
+
+// ── Single request ───────────────────────────────────────────────────────────
+router.get('/:id', ...byId, controller.getById);
+router.patch('/:id', ...byId, validate(updateRequestSchema), controller.update);
+router.delete('/:id', ...byId, controller.remove);
+
+// ── Status transitions (accept both POST and PATCH on each) ──────────────────
+router
+  .route('/:id/accept')
+  .post(...byId, controller.accept)
+  .patch(...byId, controller.accept);
+
+router
+  .route('/:id/done')
+  .post(...byId, controller.done)
+  .patch(...byId, controller.done);
+
+router
+  .route('/:id/cancel')
+  .post(...byId, controller.cancel)
+  .patch(...byId, controller.cancel);
+
+router
+  .route('/:id/status')
+  .post(...byId, validate(changeStatusSchema), controller.setStatus)
+  .patch(...byId, validate(changeStatusSchema), controller.setStatus);
 
 module.exports = router;

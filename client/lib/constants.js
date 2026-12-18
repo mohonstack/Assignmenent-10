@@ -12,3 +12,18 @@ export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 /** Application roles — must match the server's role enum. */
 export const ROLES = ['donor', 'volunteer', 'admin'];
+
+/** Donation request API path — primary mount (server also serves the
+ *  plan's /api/v1/donation-requests alias for the same router). */
+export const REQUESTS_API = '/api/v1/donations/requests';
+
+/** Canonical donation statuses — must match server donations.validation.js. */
+export const DONATION_STATUSES = ['pending', 'inprogress', 'done', 'canceled'];
+
+/** Human labels for each donation status. */
+export const DONATION_STATUS_LABELS = {
+  pending: 'Pending',
+  inprogress: 'In Progress',
+  done: 'Done',
+  canceled: 'Canceled',
+};

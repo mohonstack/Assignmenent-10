@@ -2,7 +2,7 @@
 
 Full-stack blood donation platform: donor search, donation requests, blogs, fundraising campaigns (SSLCommerz), role-based dashboards, and an AI donation assistant.
 
-**Status:** Stages 1–2 complete — auth/roles, user management & profile APIs, plus the Next.js client foundation with `/dashboard/profile`. See [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md) for the full build plan.
+**Status:** Stages 1–3 complete — auth/roles, user management & profile APIs, the **donation request module** (create/read/update/delete + accept/done/cancel with role rules), plus the Next.js client foundation with `/dashboard/profile` and the four donation-request pages. See [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md) for the full build plan.
 
 ## Tech Stack
 
@@ -19,17 +19,24 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 ├── DEVELOPMENT_PLAN.md        # architecture, API design, build stages
 ├── README.md
 ├── client/                    # Next.js App Router (JSX) + Tailwind + DaisyUI
-│   ├── app/                   # routes: /, /login, /register, /dashboard/profile
+│   ├── app/                   # routes: /, /login, /register, /dashboard/profile,
+│   │                          #   /dashboard/create-donation-request,
+│   │                          #   /dashboard/my-donation-requests,
+│   │                          #   /dashboard/edit-donation-request/[id],
+│   │                          #   /donation-requests/[id]
 │   ├── components/
-│   │   ├── ui/                # Button, FormField, Alert, Avatar, Spinner
+│   │   ├── ui/                # Button, FormField, Alert, Avatar, Spinner,
+│   │   │                      #   Modal, ConfirmDialog, Pagination, StatusBadge
 │   │   ├── profile/           # ProfileForm (reusable), ProfileHeader
+│   │   ├── requests/          # RequestForm, RequestsTable, RequestFilters
 │   │   └── layout/            # DashboardNav
-│   ├── lib/                   # api (JWT interceptor), auth, use-profile, state
-│   └── tests/                 # reducer unit tests + browser E2E (headless Edge)
+│   ├── lib/                   # api (JWT interceptor), auth, use-profile, state,
+│   │                          #   request-validation, request-permissions, use-requests
+│   └── tests/                 # unit tests + browser E2E (headless Edge)
 └── server/                    # Express API
     ├── server.js              # entry point: env → DB → HTTP → shutdown
     ├── .env.example           # environment template (copy to .env)
-    ├── tests/                 # auth + users integration suites (plain Node)
+    ├── tests/                 # auth + users + donations integration suites
     └── src/
         ├── app.js             # express wiring: cors → routes → 404 → errors
         ├── config/            # env.js (validated config), db.js (Mongo), cors.js
@@ -39,7 +46,7 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
             ├── health/        # GET /api/health (routes → controller → service)
             ├── auth/          # ✅ register / login / logout / me + Better Auth
             ├── users/         # ✅ profile, admin list, role & block management
-            ├── donations/     # 🚧 scaffold
+            ├── donations/     # ✅ donation request CRUD + accept/done/cancel
             ├── funding/       # 🚧 scaffold
             └── chatbot/       # 🚧 scaffold
 ```
@@ -155,16 +162,43 @@ Base URL: `http://localhost:5000` · JSON only.
 | GET | `/api/v1/users/:id` | admin, volunteer | User detail (malformed id → `400`, missing → `404`) |
 | PATCH | `/api/v1/users/:id/role` | **admin** | Change role (donor → volunteer/admin, …); self-change → `403` |
 | PATCH | `/api/v1/users/:id/status` | **admin** | Block / unblock; self-block → `403` |
+| POST | `/api/v1/donations/requests` | auth (active) | Create a request — always starts `pending`; `requesterId`/`requesterEmail` come from the token, never the body → `201` |
+| GET | `/api/v1/donations/requests` | admin, volunteer | All requests with `?page=&limit=&donationStatus=&search=&bloodGroup=` + `meta` pagination |
+| GET | `/api/v1/donations/requests/mine` | auth | Own requests only (same filters/pagination) |
+| GET | `/api/v1/donations/requests/:id` | auth | Single request (public detail page) |
+| PATCH | `/api/v1/donations/requests/:id` | owner, admin | Update fields (status & ownership fields stripped server-side) |
+| DELETE | `/api/v1/donations/requests/:id` | owner, admin | Delete a request |
+| POST/PATCH | `…/requests/:id/accept` | auth (active) | `pending → inprogress` — atomic, second accept → `409` (rules 6, 8) |
+| POST/PATCH | `…/requests/:id/done` | assigned donor, volunteer, admin | `inprogress → done` — bumps `donationCount`/`lastDonationDate` (rule 7) |
+| POST/PATCH | `…/requests/:id/cancel` | see matrix below | `pending` by requester/staff, `inprogress` by assigned/staff |
+| POST/PATCH | `…/requests/:id/status` | same actors as above | Generic setter (`inprogress`/`done`/`canceled` — not `pending`) |
+
+The same router is also mounted at the plan's alias **`/api/v1/donation-requests`** — every path above works under either prefix.
 
 **Better Auth native endpoints** (mounted at `/api/auth`, used by the browser client):
 `POST /sign-up/email`, `POST /sign-in/email`, `POST /sign-out`, `GET /get-session`, `GET /token`, `GET /jwks`.
 State-changing ones enforce the Origin header against `trustedOrigins` (CSRF); GETs are exempt.
 
+### Status transitions (donation requests)
+
+Canonical values: `pending` (default) → `inprogress` → `done`, with `canceled` reachable from `pending`/`inprogress`. Input aliases (`cancelled`, `in_progress`, `accepted`) are normalised server-side.
+
+| Action | From → To | Who | Notes |
+|---|---|---|---|
+| *(create)* | → `pending` | any active user | blocked users → `403`; status forced to `pending` regardless of body |
+| `accept` | `pending → inprogress` | any authenticated active user | atomic `findOneAndUpdate` on `donationStatus:'pending'` → concurrent second accept gets `409`; assigning yourself sets `assignedDonorId` |
+| `done` | `inprogress → done` | assigned donor, volunteer, admin | side effect: `$inc: donationCount` + `lastDonationDate` |
+| `cancel` (pending) | `pending → canceled` | requester, volunteer, admin | |
+| `cancel` (inprogress) | `inprogress → canceled` | assigned donor, volunteer, admin | |
+| `status` | any valid target | same actors as the matching action | `pending` rejected as a target (no transition back) |
+
+Terminal states: `done` and `canceled` accept no further transitions (`409`). Ownership/role checks re-read the user from the DB every request, and rule-10 whitelisting silently strips `requesterId`/`requesterEmail`/`donationStatus`/`assignedDonorId` from client update payloads.
+
 ### Scaffolded (return `501 Not implemented yet`)
 
 | Prefix | Planned for |
 |---|---|
-| `/api/v1/donations` | Donation requests + donor search |
+| `/api/v1/donations/search` | Donor search (the `/donations/requests` sub-resource is live — see above) |
 | `/api/v1/funding` | Campaigns + SSLCommerz payments |
 | `/api/v1/chatbot` | AI blood-donation assistant |
 
@@ -199,24 +233,45 @@ router.get('/admin/stats', requireAuth, requireAdmin, controller.stats);
 
 Profile information rendered in a **disabled form by default**; `Edit profile` enables the editable fields, `Save changes` persists (`PATCH /api/v1/users/me`) and `Cancel` reverts. **Email is always disabled** (read-only). Loading, success and error states are all shown (initial fetch spinner, save spinner, dismissible success/error alerts). Form transitions live in a pure reducer (`lib/profile-state.js`) so they are unit-testable.
 
+### Donation request pages
+
+Four routes built from shared pieces (`components/requests/` + `components/ui/{Modal,ConfirmDialog,Pagination,StatusBadge}`):
+
+| Route | What it does |
+|---|---|
+| `/dashboard/create-donation-request` | Responsive create form — client validation mirrors the server rules, requester email shown read-only (server-owned), default `pending` explained |
+| `/dashboard/my-donation-requests` | Own requests — status filter, search, server pagination (5/page), edit/cancel/delete row actions with a confirmation modal and success/error flashes |
+| `/dashboard/edit-donation-request/[id]` | Prefilled edit form (same component), save → back to the list with a flash |
+| `/donation-requests/[id]` | Public detail page — signed-out visitors get a sign-in CTA (no data leak); the owner sees Edit/Delete/Cancel but never Accept; other donors see Accept while `pending` |
+
+Rules live in pure modules so they are unit-testable: `lib/request-validation.js` (field rules, mirroring the API) and `lib/request-permissions.js` (who may see Accept/Done/Cancel/Edit/Delete per status & role — the rule 3–7 matrix). Data fetching is centralised in `lib/use-requests.js`; the dashboard nav links to all pages, and login/register honour a sanitised `?next=` return path.
+
 ```bash
 cd client
-npm test        # reducer state-machine tests
-node tests/e2e.mjs   # full browser E2E (headless Edge via CDP; both servers must run)
+npm test                        # profile-state (21) + request-rules (70)
+node tests/e2e.mjs              # profile E2E  (37 checks, headless Edge)
+node tests/e2e-requests.mjs     # requests E2E (73 checks; APP_URL to override :3000)
 ```
 
 ## Tests
 
 Integration suites are dependency-free (plain Node + `fetch`) and run against the live server.
 
-**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`):
+**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **290 assertions**:
 
 - `test:auth` — **62 assertions**: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, Origin-based CSRF rejection.
 - `test:users` — **81 assertions**: own-profile read/update, email read-only (payload ignored, DB unchanged), hostile-field stripping, avatar failure is all-or-nothing, admin list + active/blocked/search/role filters + pagination, access control (donor 403, unauthenticated 401), detail 400/404, donor → volunteer/admin role changes, unauthorized role changes blocked (403), self-role-change and self-block refused (403), blocked users rejected on every protected operation (403) and restored after unblock.
+- `test:donations` — **147 assertions**: create with token-derived ownership (hostile `requesterId`/`donationStatus` stripped, default `pending`), all field validations incl. `donationDate` calendar check, list/mine pagination + status/search filters, owner-vs-staff access matrix (rules 2–5), update/delete rules, accept (rules 6, 8 — including a **concurrent double-accept race** → exactly one `200` + one `409`), done side effects (rule 7), cancel matrix, generic `/status` endpoint + aliases, and the `/api/v1/donation-requests` alias mount.
 
-**Client** (`cd client && npm test`): reducer transitions for view → edit → saving → success/error → view.
+**Client** (`cd client && npm test`) — **91 assertions**:
 
-**Browser E2E** (`cd client && node tests/e2e.mjs`): drives a real headless Edge over the DevTools protocol — register through the UI, disabled-by-default form, email non-editable in edit mode, save + persistence after reload, cancel reverts, loading state on a throttled network, error state when ImageBB is unconfigured (input preserved, no key leak), logout/login round-trip, and the unauthenticated route guard.
+- `profile-state` — **21**: reducer transitions for view → edit → saving → success/error → view.
+- `request-rules` — **70**: validation rules (mirroring the API) and the permission matrix for every (role × status × action) combination — accept/done/cancel/edit/delete visibility per rules 3–7.
+
+**Browser E2E** (headless Edge over CDP; both servers must run):
+
+- `node tests/e2e.mjs` — **37 checks**: profile register → disabled-by-default form, email non-editable in edit mode, save + persistence after reload, cancel reverts, loading state on a throttled network, error state when ImageBB is unconfigured (input preserved, no key leak), logout/login round-trip, and the unauthenticated route guard.
+- `node tests/e2e-requests.mjs` — **73 checks**: register/nav, create with client validation, status filters, server pagination (2 pages), edit round-trip, delete via confirmation modal + pagination recalculation, owner detail permissions (never sees Accept on own request), signed-out CTA (no data leak), `?next=` login return, donor accept → done flow, third-donor limits, volunteer status-only rights (rule 5), admin full rights (rule 4), logout.
 
 ## Module Conventions
 
@@ -229,4 +284,4 @@ Integration suites are dependency-free (plain Node + `fetch`) and run against th
 ## Roadmap
 
 Stages 0–9 are documented in [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md):
-foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests → ImageBB + blogs → SSLCommerz → stats + chatbot → Next.js client foundation (✅) + feature slices → hardening & deploy.
+foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests (✅) → ImageBB + blogs → SSLCommerz → stats + chatbot → Next.js client foundation (✅) + feature slices → hardening & deploy.

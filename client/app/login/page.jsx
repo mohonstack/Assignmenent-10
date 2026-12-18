@@ -31,7 +31,13 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      router.replace('/dashboard/profile');
+      // Optional ?next=/path redirect (e.g. the donation request detail
+      // page's sign-in CTA). Read from window.location — no useSearchParams,
+      // so no Suspense boundary is needed at build time. Only same-site
+      // absolute paths are allowed (never //host or scheme URLs).
+      const next = new URLSearchParams(window.location.search).get('next');
+      const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard/profile';
+      router.replace(safeNext);
     } catch (err) {
       setError(err?.message || 'Sign in failed');
       setSubmitting(false);

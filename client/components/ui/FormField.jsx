@@ -6,11 +6,12 @@
  * agnostic — it only wires up htmlFor/id, disabled styling and messages.
  *
  * @param {{label: string, htmlFor: string, hint?: string, error?: string|null,
- *          required?: boolean, children: (props: object) => React.ReactNode}} props
+ *          required?: boolean, className?: string,
+ *          children: (props: object) => React.ReactNode}} props
  */
-export default function FormField({ label, htmlFor, hint, error, required = false, children }) {
+export default function FormField({ label, htmlFor, hint, error, required = false, className = '', children }) {
   return (
-    <div className="form-control w-full">
+    <div className={`form-control w-full ${className}`}>
       <label htmlFor={htmlFor} className="label pb-1">
         <span className="label-text">
           {label}
