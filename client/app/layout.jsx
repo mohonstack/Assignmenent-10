@@ -1,5 +1,6 @@
 import './globals.css';
 import { AuthProvider } from '@/lib/auth';
+import ChatbotWidget from '@/components/chatbot/ChatbotWidget';
 
 export const metadata = {
   title: {
@@ -14,6 +15,8 @@ export default function RootLayout({ children }) {
     <html lang="en" data-theme="blood">
       <body className="min-h-screen bg-base-200 text-base-content">
         <AuthProvider>{children}</AuthProvider>
+        {/* Floating blood-donation assistant — available on every page. */}
+        <ChatbotWidget />
       </body>
     </html>
   );

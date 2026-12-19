@@ -26,6 +26,9 @@ export const STATS_API = '/api/v1/stats';
 /** Funding / SSLCommerz payments API path (public list + payment session). */
 export const FUNDING_API = '/api/v1/funding';
 
+/** Chatbot API path (public — the floating blood-donation assistant). */
+export const CHATBOT_API = '/api/v1/chatbot/chat';
+
 /** Canonical donation statuses — must match server donations.validation.js. */
 export const DONATION_STATUSES = ['pending', 'inprogress', 'done', 'canceled'];
 

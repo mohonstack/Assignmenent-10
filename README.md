@@ -52,11 +52,11 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 └── server/                    # Express API
     ├── server.js              # entry point: env → DB → HTTP → shutdown
     ├── .env.example           # environment template (copy to .env)
-    ├── tests/                 # payments + auth + users + donations + stats + public + workflow suites
+    ├── tests/                 # payments + auth + users + donations + stats + public + workflow + chatbot suites
     └── src/
         ├── app.js             # express wiring: cors → routes → 404 → errors
         ├── config/            # env.js (validated config), db.js (Mongo), cors.js
-        ├── middleware/        # auth (JWT), role, validate, logger, error
+        ├── middleware/        # auth (JWT), role, validate, rateLimit, logger, error
         ├── utils/             # ApiError, asyncHandler, logger, response, validator
         └── modules/
             ├── health/        # GET /api/health (routes → controller → service)
@@ -66,7 +66,7 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
             ├── donors/        # ✅ public donor search (blood group + location)
             ├── stats/         # ✅ dashboard statistics (staff) + home counters (public)
             ├── funding/       # ✅ SSLCommerz sandbox payments (initiate → verify → funding)
-            └── chatbot/       # 🚧 scaffold
+            └── chatbot/       # ✅ AI assistant (provider + educational fallback)
 ```
 
 Every module follows the same pattern once implemented:
@@ -138,7 +138,11 @@ Defined in `server/.env.example` — copy it to `server/.env` (git-ignored).
 | `BETTER_AUTH_URL` | **yes** | Public base URL of the API; trusted origin and the `iss`/`aud` claim of every JWT |
 | `AUTH_JWT_EXPIRATION` | no | Access-token lifetime (default `15m`) |
 | `IMAGEBB_API_KEY` | for avatars | ImageBB upload key — only needed when registering with an `avatar` |
-| `JWT_SECRET`, `SSLCOMMERZ_STORE_PASSWORD`, `AI_API_KEY` | later stages | Secrets — placeholders only until those modules are built |
+| `JWT_SECRET` | later stages | Placeholder secret — not yet consumed |
+| `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, `SSLCOMMERZ_BASE_URL` | payments | SSLCommerz sandbox credentials + gateway origin (funding module) |
+| `APP_BASE_URL` | no | Frontend origin users land on after a payment callback (default `http://localhost:3001`) |
+| `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` | no | OpenAI-compatible provider for the chatbot — with an empty key the assistant serves its built-in educational fallback; the key is server-side only and never reaches the browser |
+| `CHAT_RATE_MAX` | no | Chatbot requests allowed per IP per minute (default `20`) |
 
 **Client** (`client/.env.example`, optional — defaults work for local dev):
 
@@ -198,6 +202,7 @@ Base URL: `http://localhost:5000` · JSON only.
 | POST | `/api/v1/funding/payments/initiate` | auth | Start a sandbox payment: `{amount}` only (identity comes from the JWT), 10–500000 BDT with ≤2 decimals → unique `tranId` + hosted-checkout `redirectUrl` |
 | GET/POST | `…/payments/success`, `…/payments/fail`, `…/payments/cancel` | browser callback | Return from the checkout — re-validates `val_id` with SSLCommerz, then redirects to `/funding?payment=…&tran_id=…` |
 | POST | `…/payments/ipn` | server callback | SSLCommerz IPN — always re-validated; duplicate callbacks are idempotent |
+| POST | `/api/v1/chatbot/chat` | **public** | Blood-donation assistant — `{messages:[{role,content}]}` → `{reply, mode}`; per-IP rate limit + strict validation (no client `system` role), answered by the AI provider when configured or the clearly-labelled educational fallback otherwise |
 
 The same router is also mounted at the plan's alias **`/api/v1/donation-requests`** — every path above works under either prefix.
 
@@ -230,13 +235,14 @@ Funding runs through SSLCommerz's **hosted checkout** in sandbox mode — creden
 4. **Verification** — every callback re-validates `val_id` against SSLCommerz's validation API and re-checks amount/currency/`tran_id` against the stored attempt. Only `VALID`/`VALIDATED` results write to the **`funding`** collection (unique `transactionId` → duplicate callbacks/IPNs stay idempotent); anything else records the attempt as failed/canceled. A frontend "payment succeeded" claim is **never** trusted.
 5. **Totals** — `totalFunding` on the dashboard/home endpoints sums **verified** funding records only; without sandbox credentials the initiate endpoint answers `503`.
 
-### Scaffolded (return `501 Not implemented yet`)
+### AI blood-donation assistant (chatbot)
 
-| Prefix | Planned for |
-|---|---|
-| `/api/v1/chatbot` | AI blood-donation assistant |
+The public floating widget (`components/chatbot/ChatbotWidget.jsx`, mounted in the root layout) posts to `POST /api/v1/chatbot/chat`:
 
-Donor search itself is **live** at `GET /api/v1/donors` (public) — see the table above.
+- **Secure & server-side** — the provider key (`AI_API_KEY`) exists only in env; the browser talks only to our own API. A per-IP rate limit (20/min, `CHAT_RATE_MAX`) runs **before** validation (max 20 messages × 2000 chars; roles `user`/`assistant` only — a client `system` role is rejected, so the system prompt cannot be overridden).
+- **Scoped to education** — the system prompt fences answers to donor eligibility, preparation, the procedure, aftercare and common questions; it forbids diagnosis and personalised medical decisions and routes personal questions to qualified healthcare professionals, with a standing disclaimer always visible in the panel.
+- **Honest fallback** — with `AI_API_KEY` unset (or the provider failing or timing out) the service answers from a deterministic rule-based guide and returns `mode: 'fallback'`, which the UI badges **Education mode** — it never pretends to be AI. Provider problems degrade to that fallback with a `200`, never a `500`.
+- **Provider** — any OpenAI-compatible `/chat/completions` endpoint (`AI_BASE_URL` + `AI_MODEL`), called server-side with a 12s timeout.
 
 Unknown routes return `404` through the centralized error handler; invalid payloads return `400` with field-level `errors`.
 
@@ -275,8 +281,9 @@ The marketing/public pages live in the route group **`app/(public)/`** — its l
 - **`/donation-requests`** — public list of **pending** requests only: cards show recipient, location, blood group, formatted date & time and **View details** → `/donation-requests/[id]` (which still requires authentication for the full body — signed-out visitors get the sign-in CTA). Server pagination, loading/error/empty states.
 - **`/search`** — donor search: blood-group selector (required), district selector, **dependent** upazila selector (disabled until a district is chosen, resets with it). Before any search an idle panel is shown (never stale results); after searching, active donors render as cards with **only** name, avatar, blood group and location — contact details are never sent by the API, so they can never be rendered. Changing any filter returns to the idle panel.
 - **`/funding`** — verified funding records table (`GET /api/v1/funding`: transaction id, donor, amount, status, date + running total) with a **Give Fund** button — signed-out visitors are sent to `/login?next=/funding`; giving opens a validated amount modal (10–500000 BDT, the donor's identity shown read-only) and the browser is redirected to the SSLCommerz hosted checkout, with success/failure/cancellation banners after the return redirect.
+- **Floating assistant** — `components/chatbot/ChatbotWidget.jsx` is mounted in the **root layout**, so a bottom-right FAB floats above every page (dashboard included). It opens a responsive panel (full width on mobile, 384px on desktop) with suggestion chips, user/assistant bubbles, a typing indicator while a reply is generated, per-message **AI assistant** / **Education mode** badges, Escape/✕ close, and the standing "not medical advice" disclaimer.
 - **Geo data** — `data/bd-geo.js`: all **64 districts** and **495 upazilas** from [nuhil/bangladesh-geocode](https://github.com/nuhil/bangladesh-geocode) (trimmed to id + name, alphabetically sorted) with the `upazilasForDistrict()` helper that powers the dependent dropdown. Site identity/contact constants live in `data/site.js`.
-- **Reusable pieces** — `components/public/{RequestCard,DonorCard}`, `components/requests/PublicRequests`, `components/search/DonorSearch`, `components/home/*`, `components/funding/FundingClient` (the `/funding` page), `components/layout/{LogoMark,SiteHeader,SiteFooter}`; pure rules in `lib/public-rules.js` (search/contact validation, `formatDonationDate`/`formatDonationTime`) and `lib/funding-rules.js` (amount validation/formatting) with data fetching in `lib/use-funding.js`.
+- **Reusable pieces** — `components/public/{RequestCard,DonorCard}`, `components/requests/PublicRequests`, `components/search/DonorSearch`, `components/home/*`, `components/funding/FundingClient` (the `/funding` page), `components/chatbot/ChatbotWidget` (the floating assistant), `components/layout/{LogoMark,SiteHeader,SiteFooter}`; pure rules in `lib/public-rules.js` (search/contact validation, `formatDonationDate`/`formatDonationTime`) and `lib/funding-rules.js` (amount validation/formatting) with data fetching in `lib/use-funding.js`.
 
 ### Role-based dashboard shell
 
@@ -330,6 +337,7 @@ node tests/e2e-dashboard.mjs    # dashboard E2E (68 checks)
 node tests/e2e-public.mjs       # public site E2E (75 checks)
 node tests/e2e-workflow.mjs     # acceptance workflow E2E (49 checks)
 node tests/e2e-funding.mjs      # funding/payment E2E (28 checks)
+node tests/e2e-chatbot.mjs      # assistant E2E (31 checks)
 ```
 
 Every suite defaults to `APP_URL=http://localhost:3001` (`APP_URL` overrides it).
@@ -338,7 +346,7 @@ Every suite defaults to `APP_URL=http://localhost:3001` (`APP_URL` overrides it)
 
 Integration suites are dependency-free (plain Node + `fetch`) and run against the live server.
 
-**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **482 assertions**:
+**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **540 assertions**:
 
 - `test:payments` — **58 assertions**: the SSLCommerz sandbox flow against a **mock gateway** (spawned instances on dynamic ports) — initiate validation (amount bounds/decimals, `503` when credentials are missing), success callback → validation-API confirmation → `funding` row (user id, donor name, amount, transaction id, payment status, date), duplicate callback + IPN → still exactly one record, IPN-only success, fail/cancel paths (incl. cancel-after-paid), 6 invalid `val_id` variants + unknown `tran_id`, dashboard `totalFunding` = baseline + verified sum, and start/end cleanup of the suite's own rows so the other suites keep seeing a clean total.
 - `test:auth` — **62 assertions**: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, Origin-based CSRF rejection.
@@ -347,6 +355,7 @@ Integration suites are dependency-free (plain Node + `fetch`) and run against th
 - `test:stats` — **15 assertions**: `GET /api/v1/stats/dashboard` access (401 / donor 403 / admin 200 / volunteer 200), payload shape (three totals + `requestsByStatus` + `donorsByBloodGroup`), consistency (status counts sum to the request total, blood-group counts never exceed the donor total, `totalFunding` = the verified sum — 0 with no verified records) and admin/volunteer payload parity.
 - `test:public` — **47 assertions**: `GET /api/v1/donations/requests/public` (200 anonymous, pending-only rows — canceled never leaks, public projection only, no requester email/name/message/address anywhere in the payload, blood-group filter, paging, 400 on bad input, staff list still 401), `GET /api/v1/donors` (200 anonymous, blood group required/enum → 400, district filters case-insensitive **but exact**, upazila filter, blocked donors excluded then restored, card-field projection with no email/role/status/id), and `GET /api/v1/stats/home` (public four-counter shape, `pending ≤ total`, funding 0).
 - `test:workflow` — **72 assertions**: the donation acceptance workflow end-to-end — accept assigns the **token** donor (`acceptedBy`/`acceptedByName`/`acceptedByEmail`, hostile body fields ignored), a **4-way concurrent accept race** → exactly one `200` + three `409` with the winner recorded as the assignee, the **full 4 states × 3 actions transition matrix** (incl. `inprogress → accept`, `canceled → done/accept`, terminal re-attempts, and stranger-actor `403`s with rejection-preservation checks), the generic `/:id/status` endpoint mirroring the matrix, the unauthorized-update matrix (401 unauthenticated, blocked `403`, stranger/volunteer field edits + deletes `403`, admin `200`, spoofed `requesterId`/`requesterEmail`/`donationStatus`/`acceptedBy` stripped, malformed id `400`, missing id `404`), and done crediting the assigned donor (`donationCount +1`, `lastDonationDate` set, requester untouched).
+- `test:chatbot` — **58 assertions**: `POST /api/v1/chatbot/chat` against **4 spawned API instances + a mock OpenAI-compatible provider** (dynamic ports) — validation (missing/non-array/empty/oversized envelope, non-string/blank/>2000-char content, non-object items, unknown roles, and **`system`-role rejection** so the server-built prompt can't be overridden) → `400` with field errors; deterministic fallback topics (eligibility, preparation, procedure, aftercare, frequency, blood groups, safety, greeting, off-topic redirect, **personal-medical questions → referral with no diagnosis**) with every reply ending in the consult-a-professional note; the **AI path** (mode `ai`, provider reply passthrough, key sent as a Bearer header server-side only, model honored, system prompt fences the scope, **key never in the client response**, history trimmed to ≤12 messages) and **graceful degradation** (provider `500` and unreachable provider both → `200` + fallback mode); the **rate-limit boundary** (20 pass, 21st → `429` + `Retry-After`, stays limited); mount hygiene (unknown path/GET → `404`).
 
 **Client** (`cd client && npm test`) — **248 assertions**:
 
@@ -364,6 +373,7 @@ Integration suites are dependency-free (plain Node + `fetch`) and run against th
 - `node tests/e2e-public.mjs` — **75 checks**: logged-out navbar (logo · requests · login, no funding/avatar), hero CTAs, awareness cards, live impact counters, featured open requests (canceled never shown), contact-form validation → success → reset, footer content; `/donation-requests` card fields with formatted date/time, pagination to page 2, signed-out detail CTA with **no data leak**; `/search` idle-before-search, blood-group required error, dependent upazila (disabled → options → values), results with no email/role exposure, filter change resets to idle; logged-in navbar (funding link, avatar dropdown → dashboard, logout restores the logged-out nav); mobile 375px hamburger panel navigation; `/funding` records table + Give Fund while signed out. Seeded rows are purged from the DB at the start and end of every run.
 - `node tests/e2e-workflow.mjs` — **49 checks**: the acceptance workflow on `/donation-requests/[id]` — every request field rendered; the **Donate** button (label exactly `Donate`) opens the confirmation modal with the signed-in donor's **name + email as read-only inputs** (values match the session user); confirm → `inprogress` + assigned-donor block showing **name and email**; visibility matrix — assigned donor sees Done/Cancel, a volunteer/admin/stranger on someone else's `inprogress` request sees **none of them** (admin keeps Edit/Delete), Donate disappears once assigned; mark done → Done/Cancel and the assigned-donor block hide again; stranger sees no actions on a done request; API-level double accept → `409` with the first assignee preserved, unauthenticated accept → `401`.
 - `node tests/e2e-funding.mjs` — **28 checks**: the funding flow end-to-end — anonymous `/funding` shows seeded verified records (donor, formatted amount, date, Verified badge) with `total = baseline + seeds` and Give Fund → `/login?next=/funding`; signed-in modal with read-only donor identity and amount validation (required / below ৳10 / above ৳500,000); a **stubbed** `/payments/initiate` so the browser follows `redirectUrl` exactly as it would to the hosted checkout, then the API-verified `?payment=success` banner; direct `?payment=failed` / `canceled` / `invalid` banners; admin + volunteer dashboards show the total verified funding; `E2EFUND-` seeds removed at start and end.
+- `node tests/e2e-chatbot.mjs` — **31 checks**: the floating assistant on the public home page — FAB renders closed, opens the panel (title, standing disclaimer, greeting, 4 suggestion chips, Send disabled while empty), a chip sends its message, the **fallback reply arrives badged "Education mode"** (no AI badge without a provider), a **loading indicator while the reply is generated** (deterministic via CDP-emulated network latency), typing enables Send and clears the input, suggestions disappear once the chat starts, Escape closes / FAB reopens with the conversation intact / header ✕ closes, and at **375px** the FAB + panel fit the viewport.
 
 ## Module Conventions
 
@@ -376,6 +386,6 @@ Integration suites are dependency-free (plain Node + `fetch`) and run against th
 ## Roadmap
 
 Stages 0–9 are documented in [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md):
-foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests (✅) → ImageBB + blogs → SSLCommerz (✅) → stats + chatbot → Next.js client foundation (✅) + feature slices → hardening & deploy.
+foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests (✅) → ImageBB + blogs → SSLCommerz (✅) → stats + chatbot (✅) → Next.js client foundation (✅) + feature slices → hardening & deploy.
 
 The **public website** — responsive navbar/footer, landing page, public pending-request list and donor search (Bangladesh district/upazila data) — is implemented ✅ on top of the public endpoints above.

@@ -1,18 +1,32 @@
 /**
- * Chatbot module — SCAFFOLD ONLY (not implemented yet).
+ * Chatbot module routes — AI-powered blood-donation assistant (plan §7.8).
+ * Mounted in app.js at /api/v1/chatbot.
  *
- * Planned endpoints (see DEVELOPMENT_PLAN.md §7.8):
- *   POST /api/v1/chatbot/chat   → { messages: [{role, content}] } → { reply }
+ * Access: PUBLIC (visitors ask questions before they ever sign up).
  *
- * Planned files: chatbot.controller.js, chatbot.service.js,
- *                ai.lib.js (provider + rule-based fallback)
+ * Security model (requirements: secure server-side API, rate limiting,
+ * input validation, keys never in the frontend):
+ *   - per-IP rate limit runs FIRST (20 requests/minute — people type far
+ *     slower; blocks scripted abuse before any work happens),
+ *   - then schema validation (array envelope) + per-message normalisation
+ *     in chatbot.validation.js (roles, sizes, no client `system` role),
+ *   - the provider key stays in env and is only ever sent to the provider,
+ *     never into a response.
  */
 const router = require('express').Router();
-const ApiError = require('../../utils/ApiError');
 
-// Express 5 no longer supports '*' paths — router.use() matches everything.
-router.use((req, res, next) => {
-  next(ApiError.notImplemented('chatbot module: not implemented yet'));
+const env = require('../../config/env');
+const createRateLimit = require('../../middleware/rateLimit.middleware');
+const validate = require('../../middleware/validate.middleware');
+const controller = require('./chatbot.controller');
+const { chatSchema } = require('./chatbot.validation');
+
+const chatLimit = createRateLimit({
+  windowMs: 60_000,
+  max: Number(env.CHAT_RATE_MAX) || 20,
+  message: 'Too many messages — please pause for a moment before sending more.',
 });
+
+router.post('/chat', chatLimit, validate(chatSchema), controller.chat);
 
 module.exports = router;

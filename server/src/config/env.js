@@ -110,6 +110,15 @@ const config = {
   // itself (callback target + IPN listener) reuses BETTER_AUTH_URL.
   APP_BASE_URL: read('APP_BASE_URL', { fallback: 'http://localhost:3001' }),
   AI_API_KEY: read('AI_API_KEY'),
+  // OpenAI-compatible chat-completions endpoint + model (any provider that
+  // speaks the /chat/completions dialect works — OpenAI, Groq, OpenRouter…).
+  // With no AI_API_KEY the chatbot serves its built-in educational fallback,
+  // clearly identified as such in the UI.
+  AI_BASE_URL: read('AI_BASE_URL', { fallback: 'https://api.openai.com/v1' }),
+  AI_MODEL: read('AI_MODEL', { fallback: 'gpt-4o-mini' }),
+  // Chatbot requests allowed per IP per minute (tunable without a redeploy;
+  // the default 20 is far above human typing speed).
+  CHAT_RATE_MAX: read('CHAT_RATE_MAX', { fallback: '20' }),
 };
 
 /**
