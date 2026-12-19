@@ -192,27 +192,31 @@ check('no Accept once inprogress', canAcceptRequest(otherDonor, inprogressReq) =
 check('no Accept when done', canAcceptRequest(otherDonor, doneReq) === false);
 check('signed-out user sees no Accept', canAcceptRequest(null, pendingReq) === false);
 
-// Rule 7 — done: assigned donor + staff, inprogress only.
-check('rule 7: assigned donor sees Done', canMarkDone(otherDonor, inprogressReq) === true);
-check('rule 7: non-assigned donor no Done', canMarkDone(owner, inprogressReq) === false);
-check('rule 7: requester (not assigned) no Done', canMarkDone(owner, inprogressReq) === false);
-check('rule 5: volunteer sees Done on inprogress', canMarkDone(volunteer, inprogressReq) === true);
-check('rule 4: admin sees Done on inprogress', canMarkDone(admin, inprogressReq) === true);
+// Rule 6 (display) — Done/Cancel on inprogress: the ASSIGNED donor only.
+check('assigned donor sees Done', canMarkDone(otherDonor, inprogressReq) === true);
+check('non-assigned donor no Done', canMarkDone(owner, inprogressReq) === false);
+check('requester (not assigned) no Done', canMarkDone(owner, inprogressReq) === false);
+check('rule 6: volunteer (not assigned) no Done on inprogress', canMarkDone(volunteer, inprogressReq) === false);
+check('rule 6: admin (not assigned) no Done on inprogress', canMarkDone(admin, inprogressReq) === false);
+const volAssignedReq = { requesterId: 'u-owner', donationStatus: 'inprogress', acceptedBy: 'u-vol' };
+check('an assigned volunteer DOES see Done (assignment decides, not role)', canMarkDone(volunteer, volAssignedReq) === true);
 check('no Done while pending', canMarkDone(otherDonor, pendingReq) === false);
-check('no Done twice', canMarkDone(otherDonor, doneReq) === false);
+check('no Done when done (req 7: hidden after done)', canMarkDone(otherDonor, doneReq) === false);
+check('no Done when canceled (req 7: hidden after cancel)', canMarkDone(otherDonor, canceledReq) === false);
 
-// Cancel — pending: requester/staff · inprogress: assigned/staff · terminal: nobody.
+// Cancel — pending: requester/staff · inprogress: ASSIGNED donor only · terminal: nobody.
 check('pending: requester sees Cancel', canCancelRequest(owner, pendingReq) === true);
 check('pending: other donor no Cancel', canCancelRequest(otherDonor, pendingReq) === false);
-check('pending: volunteer sees Cancel', canCancelRequest(volunteer, pendingReq) === true);
-check('pending: admin sees Cancel', canCancelRequest(admin, pendingReq) === true);
+check('pending: volunteer status action', canCancelRequest(volunteer, pendingReq) === true);
+check('pending: admin status action', canCancelRequest(admin, pendingReq) === true);
 check('inprogress: assigned donor sees Cancel', canCancelRequest(otherDonor, inprogressReq) === true);
 check('inprogress: non-assigned donor no Cancel', canCancelRequest(owner, inprogressReq) === false);
 check('inprogress: requester (not assigned) no Cancel', canCancelRequest(owner, inprogressReq) === false);
-check('inprogress: volunteer sees Cancel', canCancelRequest(volunteer, inprogressReq) === true);
-check('inprogress: admin sees Cancel', canCancelRequest(admin, inprogressReq) === true);
-check('done: nobody cancels', !canCancelRequest(owner, doneReq) && !canCancelRequest(admin, doneReq));
-check('canceled: nobody cancels', !canCancelRequest(owner, canceledReq) && !canCancelRequest(admin, canceledReq));
+check('rule 6: volunteer (not assigned) no Cancel on inprogress', canCancelRequest(volunteer, inprogressReq) === false);
+check('rule 6: admin (not assigned) no Cancel on inprogress', canCancelRequest(admin, inprogressReq) === false);
+check('an assigned volunteer DOES see Cancel', canCancelRequest(volunteer, volAssignedReq) === true);
+check('done: nobody cancels (req 7)', !canCancelRequest(owner, doneReq) && !canCancelRequest(admin, doneReq));
+check('canceled: nobody cancels (req 7)', !canCancelRequest(owner, canceledReq) && !canCancelRequest(admin, canceledReq));
 check('signed-out user sees nothing', !canCancelRequest(null, pendingReq) && !canMarkDone(null, inprogressReq));
 
 // ── Summary ──────────────────────────────────────────────────────────────────

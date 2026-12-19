@@ -5,9 +5,14 @@
  * cancel, accept, done). While `loading` is true both buttons are disabled
  * so the action cannot be fired twice.
  *
+ * Optional `children` render inside the modal body after the explanation —
+ * used by the Donate flow to show the signed-in donor's identity as
+ * read-only fields before the assignment happens.
+ *
  * Test ids: confirm-action (the confirm button), confirm-cancel.
  *
  * @param {{open: boolean, title: string, body: string,
+ *          children?: React.ReactNode,
  *          confirmLabel?: string, tone?: 'primary'|'error',
  *          loading?: boolean, onConfirm: () => void,
  *          onClose: () => void}} props
@@ -19,6 +24,7 @@ export default function ConfirmDialog({
   open,
   title,
   body,
+  children,
   confirmLabel = 'Confirm',
   tone = 'primary',
   loading = false,
@@ -47,6 +53,7 @@ export default function ConfirmDialog({
       }
     >
       <p data-testid="confirm-body">{body}</p>
+      {children}
     </Modal>
   );
 }

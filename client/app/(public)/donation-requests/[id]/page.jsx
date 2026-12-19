@@ -9,10 +9,15 @@
  * The API requires authentication, so signed-out visitors get a sign-in CTA
  * that returns here (?next=…). Signed-in users see the full request plus
  * their permission-driven actions:
- *   Accept (pending, not the requester) · Done / Cancel (rule 7 matrix)
+ *   Donate (pending, not the requester) — opens a confirmation modal that
+ *     shows the signed-in donor's name + email as read-only fields before
+ *     the server assigns them (requirements 2–4)
+ *   Done / Cancel — ONLY the assigned donor, ONLY while inprogress, hidden
+ *     again once the request is done or canceled (requirements 6–7)
  *   Edit / Delete (owner or admin — volunteers only ever get status actions)
  * All state-changing actions go through a confirmation modal and show
- * success/error feedback.
+ * success/error feedback. The assigned donor's identity is rendered only
+ * while the request is inprogress (requirement 5).
  */
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -148,10 +153,15 @@ export default function DonationRequestDetailPage() {
               </div>
             </div>
 
-            {request.donationStatus === 'inprogress' && request.acceptedByName && (
+            {request.donationStatus === 'inprogress' && (request.acceptedByName || request.acceptedBy) && (
               <p className="text-sm bg-info/10 border border-info/30 rounded-lg px-3 py-2" data-testid="assigned-donor">
-                Assigned to <span className="font-semibold">{request.acceptedByName}</span> — waiting for the
-                donation to be marked done.
+                Assigned to <span className="font-semibold">{request.acceptedByName || 'a donor'}</span>
+                {request.acceptedByEmail && (
+                  <>
+                    {' '}· <span className="text-base-content/70">{request.acceptedByEmail}</span>
+                  </>
+                )}{' '}
+                — waiting for the donation to be marked done.
               </p>
             )}
             {request.donationStatus === 'done' && (
@@ -190,7 +200,7 @@ export default function DonationRequestDetailPage() {
           <section className="flex flex-wrap gap-3" data-testid="request-actions">
             {canAcceptRequest(user, request) && (
               <Button onClick={() => setConfirm('accept')} data-testid="accept-request">
-                Accept this request
+                Donate
               </Button>
             )}
             {canMarkDone(user, request) && (
@@ -228,7 +238,7 @@ export default function DonationRequestDetailPage() {
         open={Boolean(confirm)}
         title={
           confirm === 'accept'
-            ? 'Accept this donation request?'
+            ? 'Donate blood to this request?'
             : confirm === 'done'
               ? 'Mark this donation as done?'
               : confirm === 'delete'
@@ -246,7 +256,7 @@ export default function DonationRequestDetailPage() {
         }
         confirmLabel={
           confirm === 'accept'
-            ? 'Accept request'
+            ? 'Donate'
             : confirm === 'done'
               ? 'Mark as done'
               : confirm === 'delete'
@@ -257,7 +267,48 @@ export default function DonationRequestDetailPage() {
         loading={busy}
         onConfirm={runAction}
         onClose={() => setConfirm(null)}
-      />
+      >
+        {/* Requirement 3 — the donating identity is shown read-only so the
+            donor confirms exactly who is being assigned. */}
+        {confirm === 'accept' && user && (
+          <div
+            className="mt-3 rounded-lg border border-base-300 bg-base-200/60 p-3"
+            data-testid="donor-identity"
+          >
+            <p className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+              Donating as
+            </p>
+            <label
+              htmlFor="donor-identity-name"
+              className="mt-2 block text-xs text-base-content/60"
+            >
+              Donor name
+            </label>
+            <input
+              id="donor-identity-name"
+              data-testid="donor-identity-name"
+              type="text"
+              readOnly
+              value={user.name || ''}
+              className="mt-1 w-full rounded-md border border-base-300 bg-base-100 px-2 py-1.5 text-sm text-base-content"
+            />
+            <label
+              htmlFor="donor-identity-email"
+              className="mt-2 block text-xs text-base-content/60"
+            >
+              Donor email
+            </label>
+            <input
+              id="donor-identity-email"
+              data-testid="donor-identity-email"
+              type="email"
+              readOnly
+              value={user.email || ''}
+              className="mt-1 w-full rounded-md border border-base-300 bg-base-100 px-2 py-1.5 text-sm text-base-content"
+            />
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

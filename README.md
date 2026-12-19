@@ -52,7 +52,7 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 └── server/                    # Express API
     ├── server.js              # entry point: env → DB → HTTP → shutdown
     ├── .env.example           # environment template (copy to .env)
-    ├── tests/                 # auth + users + donations + stats + public suites
+    ├── tests/                 # auth + users + donations + stats + public + workflow suites
     └── src/
         ├── app.js             # express wiring: cors → routes → 404 → errors
         ├── config/            # env.js (validated config), db.js (Mongo), cors.js
@@ -186,7 +186,7 @@ Base URL: `http://localhost:5000` · JSON only.
 | GET | `/api/v1/donations/requests/:id` | auth | Single request (public detail page) |
 | PATCH | `/api/v1/donations/requests/:id` | owner, admin | Update fields (status & ownership fields stripped server-side) |
 | DELETE | `/api/v1/donations/requests/:id` | owner, admin | Delete a request |
-| POST/PATCH | `…/requests/:id/accept` | auth (active) | `pending → inprogress` — atomic, second accept → `409` (rules 6, 8) |
+| POST/PATCH | `…/requests/:id/accept` | auth (active) | `pending → inprogress` — atomic, second accept → `409`; records the token donor as `acceptedBy`/`acceptedByName`/`acceptedByEmail` (rules 6, 8) |
 | POST/PATCH | `…/requests/:id/done` | assigned donor, volunteer, admin | `inprogress → done` — bumps `donationCount`/`lastDonationDate` (rule 7) |
 | POST/PATCH | `…/requests/:id/cancel` | see matrix below | `pending` by requester/staff, `inprogress` by assigned/staff |
 | POST/PATCH | `…/requests/:id/status` | same actors as above | Generic setter (`inprogress`/`done`/`canceled` — not `pending`) |
@@ -208,13 +208,13 @@ Canonical values: `pending` (default) → `inprogress` → `done`, with `cancele
 | Action | From → To | Who | Notes |
 |---|---|---|---|
 | *(create)* | → `pending` | any active user | blocked users → `403`; status forced to `pending` regardless of body |
-| `accept` | `pending → inprogress` | any authenticated active user | atomic `findOneAndUpdate` on `donationStatus:'pending'` → concurrent second accept gets `409`; assigning yourself sets `assignedDonorId` |
+| `accept` | `pending → inprogress` | any authenticated active user | atomic `findOneAndUpdate` on `donationStatus:'pending'` → concurrent second accept gets `409`; the assignee comes from the token (`acceptedBy` + `acceptedByName` + `acceptedByEmail`) |
 | `done` | `inprogress → done` | assigned donor, volunteer, admin | side effect: `$inc: donationCount` + `lastDonationDate` |
 | `cancel` (pending) | `pending → canceled` | requester, volunteer, admin | |
 | `cancel` (inprogress) | `inprogress → canceled` | assigned donor, volunteer, admin | |
 | `status` | any valid target | same actors as the matching action | `pending` rejected as a target (no transition back) |
 
-Terminal states: `done` and `canceled` accept no further transitions (`409`). Ownership/role checks re-read the user from the DB every request, and rule-10 whitelisting silently strips `requesterId`/`requesterEmail`/`donationStatus`/`assignedDonorId` from client update payloads.
+Terminal states: `done` and `canceled` accept no further transitions (`409`). Ownership/role checks re-read the user from the DB every request, and rule-10 whitelisting silently strips `requesterId`/`requesterEmail`/`donationStatus`/`acceptedBy` from client update payloads.
 
 ### Scaffolded (return `501 Not implemented yet`)
 
@@ -295,44 +295,46 @@ Four routes built from shared pieces (`components/requests/` + `components/ui/{M
 | `/dashboard/create-donation-request` | Responsive create form — client validation mirrors the server rules, requester email shown read-only (server-owned), default `pending` explained |
 | `/dashboard/my-donation-requests` | Own requests — status filter, search, server pagination (5/page), edit/cancel/delete row actions with a confirmation modal and success/error flashes |
 | `/dashboard/edit-donation-request/[id]` | Prefilled edit form (same component), save → back to the list with a flash |
-| `/donation-requests/[id]` | Public detail page (inside the `(public)` shell) — signed-out visitors get a sign-in CTA (no data leak); the owner sees Edit/Delete/Cancel but never Accept; other donors see Accept while `pending` |
+| `/donation-requests/[id]` | Public detail page (inside the `(public`) shell) showing **all** request information — signed-out visitors get a sign-in CTA (no data leak). A **Donate** button (pending, not the requester) opens a confirmation modal that shows the signed-in donor's **name + email as read-only** fields; confirming assigns that donor (`pending → inprogress`). The assigned donor's identity (name + email) renders **only while `inprogress`**, and **Done/Cancel appear only for the assigned donor while `inprogress`** — hidden again once the request is done/canceled. The owner sees Edit/Delete/Cancel but never Donate; admins keep Edit/Delete on any request |
 
-Rules live in pure modules so they are unit-testable: `lib/request-validation.js` (field rules, mirroring the API) and `lib/request-permissions.js` (who may see Accept/Done/Cancel/Edit/Delete per status & role — the rule 3–7 matrix). Data fetching is centralised in `lib/use-requests.js`; the dashboard nav links to all pages, and login/register honour a sanitised `?next=` return path.
+Rules live in pure modules so they are unit-testable: `lib/request-validation.js` (field rules, mirroring the API) and `lib/request-permissions.js` (who may see Donate/Done/Cancel/Edit/Delete per status & role — Done/Cancel on an `inprogress` request belong to the **assigned donor only**, per requirement 6; staff keep their status powers server-side). Data fetching is centralised in `lib/use-requests.js`; the dashboard nav links to all pages, and login/register honour a sanitised `?next=` return path.
 
 ### Management pages
 
 | Route | Role | What it does |
 |---|---|---|
 | `/dashboard/all-users` | admin | Directory with search + status/role filters and pagination; block ↔ unblock and promote to volunteer/admin through confirmation dialogs (self-row actions are disabled — the server refuses self-changes too) |
-| `/dashboard/all-blood-donation-request` | admin, volunteer | Every request with the requester column, status filter + search + pagination; row actions come from `lib/request-permissions.js`, so volunteers get status transitions only (accept/done/cancel) while admins additionally get edit/delete |
+| `/dashboard/all-blood-donation-request` | admin, volunteer | Every request with the requester column, status filter + search + pagination; row actions come from `lib/request-permissions.js`, so volunteers get status transitions only (accept/cancel from `pending`; Done/Cancel on an `inprogress` row only when they are the assigned donor) while admins additionally get edit/delete |
 
 Both pages show loading spinners, empty states ("no matches") and dismissible success/error flashes; mutations refetch the list through a `reloadKey`.
 
 ```bash
 cd client
-npm test                        # profile-state (21) + request-rules (70) + dashboard-rules (60) + public-rules (66)
+npm test                        # profile-state (21) + request-rules (73) + dashboard-rules (60) + public-rules (66)
 node tests/e2e.mjs              # profile E2E  (37 checks, headless Edge)
 node tests/e2e-requests.mjs     # requests E2E (73 checks; APP_URL to override :3000)
 node tests/e2e-dashboard.mjs    # dashboard E2E (68 checks; APP_URL=http://localhost:3001)
 node tests/e2e-public.mjs       # public site E2E (74 checks; APP_URL=http://localhost:3001)
+node tests/e2e-workflow.mjs     # acceptance workflow E2E (49 checks; APP_URL=http://localhost:3001)
 ```
 
 ## Tests
 
 Integration suites are dependency-free (plain Node + `fetch`) and run against the live server.
 
-**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **352 assertions**:
+**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **424 assertions**:
 
 - `test:auth` — **62 assertions**: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, Origin-based CSRF rejection.
 - `test:users` — **81 assertions**: own-profile read/update, email read-only (payload ignored, DB unchanged), hostile-field stripping, avatar failure is all-or-nothing, admin list + active/blocked/search/role filters + pagination, access control (donor 403, unauthenticated 401), detail 400/404, donor → volunteer/admin role changes, unauthorized role changes blocked (403), self-role-change and self-block refused (403), blocked users rejected on every protected operation (403) and restored after unblock.
 - `test:donations` — **147 assertions**: create with token-derived ownership (hostile `requesterId`/`donationStatus` stripped, default `pending`), all field validations incl. `donationDate` calendar check, list/mine pagination + status/search filters, owner-vs-staff access matrix (rules 2–5), update/delete rules, accept (rules 6, 8 — including a **concurrent double-accept race** → exactly one `200` + one `409`), done side effects (rule 7), cancel matrix, generic `/status` endpoint + aliases, and the `/api/v1/donation-requests` alias mount.
 - `test:stats` — **15 assertions**: `GET /api/v1/stats/dashboard` access (401 / donor 403 / admin 200 / volunteer 200), payload shape (three totals + `requestsByStatus` + `donorsByBloodGroup`), consistency (status counts sum to the request total, blood-group counts never exceed the donor total, funding stays 0 while the funding module is a scaffold) and admin/volunteer payload parity.
 - `test:public` — **47 assertions**: `GET /api/v1/donations/requests/public` (200 anonymous, pending-only rows — canceled never leaks, public projection only, no requester email/name/message/address anywhere in the payload, blood-group filter, paging, 400 on bad input, staff list still 401), `GET /api/v1/donors` (200 anonymous, blood group required/enum → 400, district filters case-insensitive **but exact**, upazila filter, blocked donors excluded then restored, card-field projection with no email/role/status/id), and `GET /api/v1/stats/home` (public four-counter shape, `pending ≤ total`, funding 0).
+- `test:workflow` — **72 assertions**: the donation acceptance workflow end-to-end — accept assigns the **token** donor (`acceptedBy`/`acceptedByName`/`acceptedByEmail`, hostile body fields ignored), a **4-way concurrent accept race** → exactly one `200` + three `409` with the winner recorded as the assignee, the **full 4 states × 3 actions transition matrix** (incl. `inprogress → accept`, `canceled → done/accept`, terminal re-attempts, and stranger-actor `403`s with rejection-preservation checks), the generic `/:id/status` endpoint mirroring the matrix, the unauthorized-update matrix (401 unauthenticated, blocked `403`, stranger/volunteer field edits + deletes `403`, admin `200`, spoofed `requesterId`/`requesterEmail`/`donationStatus`/`acceptedBy` stripped, malformed id `400`, missing id `404`), and done crediting the assigned donor (`donationCount +1`, `lastDonationDate` set, requester untouched).
 
-**Client** (`cd client && npm test`) — **217 assertions**:
+**Client** (`cd client && npm test`) — **220 assertions**:
 
 - `profile-state` — **21**: reducer transitions for view → edit → saving → success/error → view.
-- `request-rules` — **70**: validation rules (mirroring the API) and the permission matrix for every (role × status × action) combination — accept/done/cancel/edit/delete visibility per rules 3–7.
+- `request-rules` — **73**: validation rules (mirroring the API) and the permission matrix for every (role × status × action) combination — Donate/Done/Cancel/Edit/Delete visibility, including the requirement-6 display rules (Done/Cancel on `inprogress` belong to the assigned donor only — staff included — while an assigned volunteer still sees them) and requirement 7 hiding after done/canceled.
 - `dashboard-rules` — **60**: role → sidebar navigation (deny-by-default route access, donor fallback, unique testids), active-path matching, donut segments (percentages, colours, zero-fill), bar rows (sorting, shares) and funding formatting.
 - `public-rules` — **66**: `data/bd-geo.js` integrity (exactly 64 sorted districts, all 495 upazilas link to a known district, Dhaka/Savar/Dhamrai lookups, `upazilasForDistrict` edge cases) and `lib/public-rules.js` (donor-search validation incl. upazila-requires-district, contact-form validation, timezone-safe `formatDonationDate`/`formatDonationTime` incl. invalid inputs).
 
@@ -342,6 +344,7 @@ Integration suites are dependency-free (plain Node + `fetch`) and run against th
 - `node tests/e2e-requests.mjs` — **73 checks**: register/nav, create with client validation, status filters, server pagination (2 pages), edit round-trip, delete via confirmation modal + pagination recalculation, owner detail permissions (never sees Accept on own request), signed-out CTA (no data leak), `?next=` login return, donor accept → done flow, third-donor limits, volunteer status-only rights (rule 5), admin full rights (rule 4), logout.
 - `node tests/e2e-dashboard.mjs` — **68 checks**: donor home (welcome, ≤3 recent requests, View-all, empty state hides the recent section, AccessDenied on staff pages), admin statistics cards + donut + bars, `/dashboard/all-users` (search, role/status filters, block → confirm → flash, unblock, promote to volunteer, self-row actions disabled), volunteer parity + status-only actions on all requests (accept/cancel work, no Edit/Delete on others' rows, never Accept own), admin delete via confirmation modal, and the mobile drawer (hamburger, overlay, role-based links, desktop restore).
 - `node tests/e2e-public.mjs` — **74 checks**: logged-out navbar (logo · requests · login, no funding/avatar), hero CTAs, awareness cards, live impact counters, featured open requests (canceled never shown), contact-form validation → success → reset, footer content; `/donation-requests` card fields with formatted date/time, pagination to page 2, signed-out detail CTA with **no data leak**; `/search` idle-before-search, blood-group required error, dependent upazila (disabled → options → values), results with no email/role exposure, filter change resets to idle; logged-in navbar (funding link, avatar dropdown → dashboard, logout restores the logged-out nav); mobile 375px hamburger panel navigation; `/funding` coming-soon page.
+- `node tests/e2e-workflow.mjs` — **49 checks**: the acceptance workflow on `/donation-requests/[id]` — every request field rendered; the **Donate** button (label exactly `Donate`) opens the confirmation modal with the signed-in donor's **name + email as read-only inputs** (values match the session user); confirm → `inprogress` + assigned-donor block showing **name and email**; visibility matrix — assigned donor sees Done/Cancel, a volunteer/admin/stranger on someone else's `inprogress` request sees **none of them** (admin keeps Edit/Delete), Donate disappears once assigned; mark done → Done/Cancel and the assigned-donor block hide again; stranger sees no actions on a done request; API-level double accept → `409` with the first assignee preserved, unauthenticated accept → `401`.
 
 ## Module Conventions
 

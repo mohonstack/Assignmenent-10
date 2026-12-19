@@ -156,6 +156,7 @@ async function createRequest(actor, input) {
     donationStatus: 'pending', // requirement 1 — never taken from the client
     acceptedBy: null,
     acceptedByName: null,
+    acceptedByEmail: null,
 
     createdAt: now,
     updatedAt: now,
@@ -369,8 +370,11 @@ async function acceptRequest(id, actor) {
     {
       $set: {
         donationStatus: 'inprogress',
+        // Identity of the assigned donor comes from the verified token —
+        // shown on the detail page while the request is inprogress.
         acceptedBy: objectId(actor.id),
         acceptedByName: actor.name || null,
+        acceptedByEmail: actor.email || null,
         updatedAt: new Date(),
       },
     },

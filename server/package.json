@@ -7,12 +7,13 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "npm run test:auth && npm run test:users && npm run test:donations && npm run test:stats && npm run test:public",
+    "test": "npm run test:auth && npm run test:users && npm run test:donations && npm run test:stats && npm run test:public && npm run test:workflow",
     "test:auth": "node --env-file-if-exists=.env tests/auth.integration.mjs",
     "test:users": "node --env-file-if-exists=.env tests/users.integration.mjs",
     "test:donations": "node --env-file-if-exists=.env tests/donations.integration.mjs",
     "test:stats": "node --env-file-if-exists=.env tests/stats.integration.mjs",
-    "test:public": "node --env-file-if-exists=.env tests/public.integration.mjs"
+    "test:public": "node --env-file-if-exists=.env tests/public.integration.mjs",
+    "test:workflow": "node --env-file-if-exists=.env tests/workflow.integration.mjs"
   },
   "keywords": [
     "blood-donation",
