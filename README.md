@@ -19,30 +19,40 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 ├── DEVELOPMENT_PLAN.md        # architecture, API design, build stages
 ├── README.md
 ├── client/                    # Next.js App Router (JSX) + Tailwind + DaisyUI
-│   ├── app/                   # routes: /, /login, /register, /dashboard,
-│   │                          #   /dashboard/profile,
+│   ├── app/
+│   │   ├── (public)/          # public shell (SiteHeader + SiteFooter):
+│   │   │                      #   / (home), /donation-requests,
+│   │   │                      #   /donation-requests/[id], /search, /funding
+│   │   ├── login/, register/  # auth pages (outside the public shell)
+│   │   └── dashboard/         # /dashboard, /dashboard/profile,
 │   │                          #   /dashboard/all-users,
 │   │                          #   /dashboard/all-blood-donation-request,
 │   │                          #   /dashboard/create-donation-request,
 │   │                          #   /dashboard/my-donation-requests,
-│   │                          #   /dashboard/edit-donation-request/[id],
-│   │                          #   /donation-requests/[id]
+│   │                          #   /dashboard/edit-donation-request/[id]
 │   ├── components/
 │   │   ├── ui/                # Button, FormField, Alert, Avatar, Spinner,
 │   │   │                      #   Modal, ConfirmDialog, Pagination, StatusBadge
+│   │   ├── public/            # RequestCard, DonorCard (public cards)
+│   │   ├── home/              # Hero, Awareness, HowItWorks, ImpactStats,
+│   │   │                      #   RecentRequests, ContactSection
+│   │   ├── search/            # DonorSearch (blood group + district/upazila)
+│   │   ├── requests/          # PublicRequests, RequestForm, RequestsTable, filters
 │   │   ├── profile/           # ProfileForm (reusable), ProfileHeader
-│   │   ├── requests/          # RequestForm, RequestsTable, RequestFilters
 │   │   ├── dashboard/         # StatCard, StatusDonut, GroupBars
-│   │   └── layout/            # DashboardNav, DashboardSidebar, AccessDenied
+│   │   └── layout/            # LogoMark, SiteHeader, SiteFooter,
+│   │                          #   DashboardNav, DashboardSidebar, AccessDenied
+│   ├── data/                  # bd-geo.js (64 districts / 495 upazilas),
+│   │                          #   site.js (brand, contact, socials)
 │   ├── lib/                   # api (JWT interceptor), auth, use-profile, state,
 │   │                          #   request-validation, request-permissions, use-requests,
 │   │                          #   dashboard-nav (role → nav), chart-data (pure),
-│   │                          #   use-stats
+│   │                          #   public-rules (search/contact validation), use-stats
 │   └── tests/                 # unit tests + browser E2E (headless Edge)
 └── server/                    # Express API
     ├── server.js              # entry point: env → DB → HTTP → shutdown
     ├── .env.example           # environment template (copy to .env)
-    ├── tests/                 # auth + users + donations + stats integration suites
+    ├── tests/                 # auth + users + donations + stats + public suites
     └── src/
         ├── app.js             # express wiring: cors → routes → 404 → errors
         ├── config/            # env.js (validated config), db.js (Mongo), cors.js
@@ -52,8 +62,9 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
             ├── health/        # GET /api/health (routes → controller → service)
             ├── auth/          # ✅ register / login / logout / me + Better Auth
             ├── users/         # ✅ profile, admin list, role & block management
-            ├── donations/     # ✅ donation request CRUD + accept/done/cancel
-            ├── stats/         # ✅ dashboard statistics (staff-only)
+            ├── donations/     # ✅ request CRUD + accept/done/cancel + public list
+            ├── donors/        # ✅ public donor search (blood group + location)
+            ├── stats/         # ✅ dashboard statistics (staff) + home counters (public)
             ├── funding/       # 🚧 scaffold
             └── chatbot/       # 🚧 scaffold
 ```
@@ -180,6 +191,9 @@ Base URL: `http://localhost:5000` · JSON only.
 | POST/PATCH | `…/requests/:id/cancel` | see matrix below | `pending` by requester/staff, `inprogress` by assigned/staff |
 | POST/PATCH | `…/requests/:id/status` | same actors as above | Generic setter (`inprogress`/`done`/`canceled` — not `pending`) |
 | GET | `/api/v1/stats/dashboard` | admin, volunteer | Dashboard statistics: `totalDonors`, `totalFunding` (0 while the funding module is a scaffold), `totalDonationRequests`, plus chart distributions `requestsByStatus` (0-filled) and `donorsByBloodGroup` |
+| GET | `/api/v1/donations/requests/public` | **public** | Open (`pending`) requests for the website — `?bloodGroup=&page=&limit=`, sorted soonest-needed first; projects **only** the public card fields (recipient, district/upazila, hospital, blood group, date, time) — requester identity, message and address never leave the server |
+| GET | `/api/v1/donors` | **public** | Donor search — `?bloodGroup=&district=&upazila=&page=&limit=` (blood group required); active users only, district/upazila matched case-insensitively but exactly; returns only `{name, avatar, bloodGroup, district, upazila}` (avatars forwarded only when they are plain http(s) URLs) |
+| GET | `/api/v1/stats/home` | **public** | Landing-page counters: `totalDonors`, `totalDonationRequests`, `pendingRequests`, `totalFunding` (0) |
 
 The same router is also mounted at the plan's alias **`/api/v1/donation-requests`** — every path above works under either prefix.
 
@@ -206,9 +220,10 @@ Terminal states: `done` and `canceled` accept no further transitions (`409`). Ow
 
 | Prefix | Planned for |
 |---|---|
-| `/api/v1/donations/search` | Donor search (the `/donations/requests` sub-resource is live — see above) |
 | `/api/v1/funding` | Campaigns + SSLCommerz payments |
 | `/api/v1/chatbot` | AI blood-donation assistant |
+
+Donor search itself is **live** at `GET /api/v1/donors` (public) — see the table above.
 
 Unknown routes return `404` through the centralized error handler; invalid payloads return `400` with field-level `errors`.
 
@@ -237,6 +252,18 @@ router.get('/admin/stats', requireAuth, requireAdmin, controller.stats);
 - **Single API instance** — `lib/api.js` is the only place that talks to the server (`credentials: 'include'`, `Authorization: Bearer …`, errors normalised to `ApiError` with `message` + field `errors`).
 - **Reusable components** — `components/ui/` (`Button`, `FormField`, `Alert`, `Avatar`, `Spinner`) and `components/profile/` (`ProfileForm`, `ProfileHeader`).
 - **Route guards** — `app/dashboard/layout.jsx` redirects unauthenticated visitors to `/login`; restricted pages additionally check `canAccessRoute(role, path)` from `lib/dashboard-nav.js` and render `AccessDenied` instead (the server enforces the same rules on every API call).
+
+### Public website
+
+The marketing/public pages live in the route group **`app/(public)/`** — its layout renders the shared `SiteHeader` + `SiteFooter` around every page, so URLs stay `/`, `/donation-requests`, `/search`, `/funding`:
+
+- **Navbar** (`components/layout/SiteHeader.jsx`) — sticky, responsive: *logged out* → logo · Donation requests · Login; *logged in* → logo · Donation requests · **Funding** · avatar dropdown (**Dashboard**, **Log out**); below `md` a hamburger opens a panel with the same links (dropdown closes on outside click, Escape and navigation).
+- **`/` home** — unique gradient hero with a blood-drop/heartbeat visual and the two CTAs (**Join as a donor** → `/register`, **Search donors** → `/search`), live impact counters (`GET /api/v1/stats/home`), blood-donation awareness cards + eligibility checklist, featured open-request preview (`GET /api/v1/donations/requests/public`, hides itself on API errors), a three-step "How it works" band, a contact form (validated in `lib/public-rules.js`, confirms locally — no contact API yet) with the contact info panel, and the professional footer (brand, explore/get-started links, contact block, geodata credit).
+- **`/donation-requests`** — public list of **pending** requests only: cards show recipient, location, blood group, formatted date & time and **View details** → `/donation-requests/[id]` (which still requires authentication for the full body — signed-out visitors get the sign-in CTA). Server pagination, loading/error/empty states.
+- **`/search`** — donor search: blood-group selector (required), district selector, **dependent** upazila selector (disabled until a district is chosen, resets with it). Before any search an idle panel is shown (never stale results); after searching, active donors render as cards with **only** name, avatar, blood group and location — contact details are never sent by the API, so they can never be rendered. Changing any filter returns to the idle panel.
+- **`/funding`** — coming-soon page for the funding module (navbar links here for signed-in members).
+- **Geo data** — `data/bd-geo.js`: all **64 districts** and **495 upazilas** from [nuhil/bangladesh-geocode](https://github.com/nuhil/bangladesh-geocode) (trimmed to id + name, alphabetically sorted) with the `upazilasForDistrict()` helper that powers the dependent dropdown. Site identity/contact constants live in `data/site.js`.
+- **Reusable pieces** — `components/public/{RequestCard,DonorCard}`, `components/requests/PublicRequests`, `components/search/DonorSearch`, `components/home/*`, `components/layout/{LogoMark,SiteHeader,SiteFooter}`; pure rules in `lib/public-rules.js` (search/contact validation, `formatDonationDate`/`formatDonationTime`).
 
 ### Role-based dashboard shell
 
@@ -268,7 +295,7 @@ Four routes built from shared pieces (`components/requests/` + `components/ui/{M
 | `/dashboard/create-donation-request` | Responsive create form — client validation mirrors the server rules, requester email shown read-only (server-owned), default `pending` explained |
 | `/dashboard/my-donation-requests` | Own requests — status filter, search, server pagination (5/page), edit/cancel/delete row actions with a confirmation modal and success/error flashes |
 | `/dashboard/edit-donation-request/[id]` | Prefilled edit form (same component), save → back to the list with a flash |
-| `/donation-requests/[id]` | Public detail page — signed-out visitors get a sign-in CTA (no data leak); the owner sees Edit/Delete/Cancel but never Accept; other donors see Accept while `pending` |
+| `/donation-requests/[id]` | Public detail page (inside the `(public)` shell) — signed-out visitors get a sign-in CTA (no data leak); the owner sees Edit/Delete/Cancel but never Accept; other donors see Accept while `pending` |
 
 Rules live in pure modules so they are unit-testable: `lib/request-validation.js` (field rules, mirroring the API) and `lib/request-permissions.js` (who may see Accept/Done/Cancel/Edit/Delete per status & role — the rule 3–7 matrix). Data fetching is centralised in `lib/use-requests.js`; the dashboard nav links to all pages, and login/register honour a sanitised `?next=` return path.
 
@@ -283,34 +310,38 @@ Both pages show loading spinners, empty states ("no matches") and dismissible su
 
 ```bash
 cd client
-npm test                        # profile-state (21) + request-rules (70) + dashboard-rules (60)
+npm test                        # profile-state (21) + request-rules (70) + dashboard-rules (60) + public-rules (66)
 node tests/e2e.mjs              # profile E2E  (37 checks, headless Edge)
 node tests/e2e-requests.mjs     # requests E2E (73 checks; APP_URL to override :3000)
 node tests/e2e-dashboard.mjs    # dashboard E2E (68 checks; APP_URL=http://localhost:3001)
+node tests/e2e-public.mjs       # public site E2E (74 checks; APP_URL=http://localhost:3001)
 ```
 
 ## Tests
 
 Integration suites are dependency-free (plain Node + `fetch`) and run against the live server.
 
-**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **305 assertions**:
+**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **352 assertions**:
 
 - `test:auth` — **62 assertions**: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, Origin-based CSRF rejection.
 - `test:users` — **81 assertions**: own-profile read/update, email read-only (payload ignored, DB unchanged), hostile-field stripping, avatar failure is all-or-nothing, admin list + active/blocked/search/role filters + pagination, access control (donor 403, unauthenticated 401), detail 400/404, donor → volunteer/admin role changes, unauthorized role changes blocked (403), self-role-change and self-block refused (403), blocked users rejected on every protected operation (403) and restored after unblock.
 - `test:donations` — **147 assertions**: create with token-derived ownership (hostile `requesterId`/`donationStatus` stripped, default `pending`), all field validations incl. `donationDate` calendar check, list/mine pagination + status/search filters, owner-vs-staff access matrix (rules 2–5), update/delete rules, accept (rules 6, 8 — including a **concurrent double-accept race** → exactly one `200` + one `409`), done side effects (rule 7), cancel matrix, generic `/status` endpoint + aliases, and the `/api/v1/donation-requests` alias mount.
 - `test:stats` — **15 assertions**: `GET /api/v1/stats/dashboard` access (401 / donor 403 / admin 200 / volunteer 200), payload shape (three totals + `requestsByStatus` + `donorsByBloodGroup`), consistency (status counts sum to the request total, blood-group counts never exceed the donor total, funding stays 0 while the funding module is a scaffold) and admin/volunteer payload parity.
+- `test:public` — **47 assertions**: `GET /api/v1/donations/requests/public` (200 anonymous, pending-only rows — canceled never leaks, public projection only, no requester email/name/message/address anywhere in the payload, blood-group filter, paging, 400 on bad input, staff list still 401), `GET /api/v1/donors` (200 anonymous, blood group required/enum → 400, district filters case-insensitive **but exact**, upazila filter, blocked donors excluded then restored, card-field projection with no email/role/status/id), and `GET /api/v1/stats/home` (public four-counter shape, `pending ≤ total`, funding 0).
 
-**Client** (`cd client && npm test`) — **151 assertions**:
+**Client** (`cd client && npm test`) — **217 assertions**:
 
 - `profile-state` — **21**: reducer transitions for view → edit → saving → success/error → view.
 - `request-rules` — **70**: validation rules (mirroring the API) and the permission matrix for every (role × status × action) combination — accept/done/cancel/edit/delete visibility per rules 3–7.
 - `dashboard-rules` — **60**: role → sidebar navigation (deny-by-default route access, donor fallback, unique testids), active-path matching, donut segments (percentages, colours, zero-fill), bar rows (sorting, shares) and funding formatting.
+- `public-rules` — **66**: `data/bd-geo.js` integrity (exactly 64 sorted districts, all 495 upazilas link to a known district, Dhaka/Savar/Dhamrai lookups, `upazilasForDistrict` edge cases) and `lib/public-rules.js` (donor-search validation incl. upazila-requires-district, contact-form validation, timezone-safe `formatDonationDate`/`formatDonationTime` incl. invalid inputs).
 
 **Browser E2E** (headless Edge over CDP; both servers must run):
 
 - `node tests/e2e.mjs` — **37 checks**: profile register → disabled-by-default form, email non-editable in edit mode, save + persistence after reload, cancel reverts, loading state on a throttled network, error state when ImageBB is unconfigured (input preserved, no key leak), logout/login round-trip, and the unauthenticated route guard.
 - `node tests/e2e-requests.mjs` — **73 checks**: register/nav, create with client validation, status filters, server pagination (2 pages), edit round-trip, delete via confirmation modal + pagination recalculation, owner detail permissions (never sees Accept on own request), signed-out CTA (no data leak), `?next=` login return, donor accept → done flow, third-donor limits, volunteer status-only rights (rule 5), admin full rights (rule 4), logout.
 - `node tests/e2e-dashboard.mjs` — **68 checks**: donor home (welcome, ≤3 recent requests, View-all, empty state hides the recent section, AccessDenied on staff pages), admin statistics cards + donut + bars, `/dashboard/all-users` (search, role/status filters, block → confirm → flash, unblock, promote to volunteer, self-row actions disabled), volunteer parity + status-only actions on all requests (accept/cancel work, no Edit/Delete on others' rows, never Accept own), admin delete via confirmation modal, and the mobile drawer (hamburger, overlay, role-based links, desktop restore).
+- `node tests/e2e-public.mjs` — **74 checks**: logged-out navbar (logo · requests · login, no funding/avatar), hero CTAs, awareness cards, live impact counters, featured open requests (canceled never shown), contact-form validation → success → reset, footer content; `/donation-requests` card fields with formatted date/time, pagination to page 2, signed-out detail CTA with **no data leak**; `/search` idle-before-search, blood-group required error, dependent upazila (disabled → options → values), results with no email/role exposure, filter change resets to idle; logged-in navbar (funding link, avatar dropdown → dashboard, logout restores the logged-out nav); mobile 375px hamburger panel navigation; `/funding` coming-soon page.
 
 ## Module Conventions
 
@@ -324,3 +355,5 @@ Integration suites are dependency-free (plain Node + `fetch`) and run against th
 
 Stages 0–9 are documented in [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md):
 foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests (✅) → ImageBB + blogs → SSLCommerz → stats + chatbot → Next.js client foundation (✅) + feature slices → hardening & deploy.
+
+The **public website** — responsive navbar/footer, landing page, public pending-request list and donor search (Bangladesh district/upazila data) — is implemented ✅ on top of the public endpoints above.

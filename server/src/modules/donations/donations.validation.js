@@ -92,6 +92,17 @@ const listRequestsQuerySchema = {
   limit: { type: 'number', min: 1, max: 100 },
 };
 
+/**
+ * GET /public — anonymous pending list. Only a blood-group filter and
+ * paging are exposed: the endpoint serves the public website, so status
+ * and free-text search (which would reach non-pending rows) stay staff-only.
+ */
+const publicListQuerySchema = {
+  bloodGroup: { type: 'string', enum: BLOOD_GROUPS },
+  page: { type: 'number', min: 1, max: 100000 },
+  limit: { type: 'number', min: 1, max: 100 },
+};
+
 /** /:id — malformed ids → 400 (valid-but-missing → 404 in the service). */
 const requestIdParams = {
   id: { required: true, type: 'string', pattern: OBJECT_ID_PATTERN },
@@ -110,6 +121,7 @@ module.exports = {
   createRequestSchema,
   updateRequestSchema,
   listRequestsQuerySchema,
+  publicListQuerySchema,
   requestIdParams,
   changeStatusSchema,
 };

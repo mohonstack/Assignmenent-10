@@ -5,6 +5,7 @@
  * Only shown below the md breakpoint; desktop uses the sidebar.
  */
 import Link from 'next/link';
+import LogoMark from '@/components/layout/LogoMark';
 
 export default function DashboardNav({ onOpenMenu }) {
   return (
@@ -18,8 +19,9 @@ export default function DashboardNav({ onOpenMenu }) {
       >
         ☰
       </button>
-      <Link href="/" className="btn btn-ghost px-2 text-primary font-bold normal-case text-lg">
-        ❤️ Blood Donation
+      <Link href="/" className="btn btn-ghost px-2 text-primary font-bold normal-case text-lg gap-2">
+        <LogoMark className="h-7 w-7" />
+        LifeDrop
       </Link>
     </div>
   );

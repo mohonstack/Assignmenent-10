@@ -24,6 +24,7 @@ const errorHandler = require('./middleware/error.middleware');
 const healthRoutes = require('./modules/health/health.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const usersRoutes = require('./modules/users/users.routes');
+const donorsRoutes = require('./modules/donors/donors.routes');
 const donationsRoutes = require('./modules/donations/donations.routes');
 const statsRoutes = require('./modules/stats/stats.routes');
 const fundingRoutes = require('./modules/funding/funding.routes');
@@ -89,6 +90,7 @@ app.get('/', (req, res) => {
 app.use('/api/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', usersRoutes);
+app.use('/api/v1/donors', donorsRoutes);
 // Donation request routes are defined with bare paths and mounted twice:
 // primary (module convention) + the plan's /donation-requests alias.
 app.use('/api/v1/donations/requests', donationsRoutes);

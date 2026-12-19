@@ -12,6 +12,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { isActivePath, navItemsFor } from '@/lib/dashboard-nav';
 import Avatar from '@/components/ui/Avatar';
+import LogoMark from '@/components/layout/LogoMark';
 
 export default function DashboardSidebar({ onNavigate }) {
   const { user, logout } = useAuth();
@@ -28,9 +29,10 @@ export default function DashboardSidebar({ onNavigate }) {
     <div className="flex h-full flex-col gap-1 p-4" data-testid="dashboard-sidebar">
       <Link
         href="/"
-        className="btn btn-ghost mb-2 justify-start px-2 text-primary font-bold normal-case text-lg"
+        className="btn btn-ghost mb-2 justify-start gap-2 px-2 text-primary font-bold normal-case text-lg"
       >
-        ❤️ Blood Donation
+        <LogoMark className="h-7 w-7" />
+        LifeDrop
       </Link>
 
       <nav className="flex flex-col gap-1" aria-label="Dashboard" data-testid="sidebar-nav">

@@ -76,4 +76,26 @@ async function dashboard() {
   };
 }
 
-module.exports = { dashboard, STATUS_KEYS };
+/**
+ * Landing-page counters (DEVELOPMENT_PLAN.md §7.7 — GET /stats/home).
+ * Public on purpose: three numbers, nothing sensitive. totalFunding stays 0
+ * while the funding module is a scaffold; pendingRequests powers the
+ * "open requests" callout on the home page.
+ *
+ * @returns {Promise<{totalDonors: number, totalDonationRequests: number,
+ *   pendingRequests: number, totalFunding: number}>}
+ */
+async function home() {
+  const db = mongoose.connection.db;
+  if (!db) throw ApiError.internal('Database is not connected');
+
+  const [totalDonors, totalDonationRequests, pendingRequests] = await Promise.all([
+    usersCollection().countDocuments({ role: 'donor' }),
+    requestsCollection().countDocuments({}),
+    requestsCollection().countDocuments({ donationStatus: 'pending' }),
+  ]);
+
+  return { totalDonors, totalDonationRequests, pendingRequests, totalFunding: 0 };
+}
+
+module.exports = { dashboard, home, STATUS_KEYS };

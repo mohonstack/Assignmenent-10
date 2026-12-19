@@ -9,6 +9,7 @@
  *   POST   /                auth (active users — rule 2, blocked → 403)
  *   GET    /                volunteer, admin (rule 5 — view all)
  *   GET    /mine            auth (own requests only)
+ *   GET    /public          public (pending only, sanitized fields)
  *   GET    /:id             auth (any authenticated user)
  *   PATCH  /:id             owner or admin (rule 3/4 — volunteers: status only)
  *   DELETE /:id             owner or admin
@@ -29,6 +30,7 @@ const {
   createRequestSchema,
   updateRequestSchema,
   listRequestsQuerySchema,
+  publicListQuerySchema,
   requestIdParams,
   changeStatusSchema,
 } = require('./donations.validation');
@@ -39,6 +41,9 @@ const byId = [requireAuth, validate(requestIdParams, 'params')];
 router.post('/', requireAuth, validate(createRequestSchema), controller.create);
 router.get('/', requireAuth, requireStaff, validate(listRequestsQuerySchema, 'query'), controller.list);
 router.get('/mine', requireAuth, validate(listRequestsQuerySchema, 'query'), controller.mine);
+// Anonymous pending list for the public website — NO auth on purpose, and
+// registered before /:id so the literal path wins.
+router.get('/public', validate(publicListQuerySchema, 'query'), controller.listPublic);
 
 // ── Single request ───────────────────────────────────────────────────────────
 router.get('/:id', ...byId, controller.getById);

@@ -27,6 +27,12 @@ const mine = asyncHandler(async (req, res) => {
   return sendSuccess(res, { requests }, { message: 'Your donation requests fetched', meta });
 });
 
+/** GET /requests/public — anonymous pending list for the website. */
+const listPublic = asyncHandler(async (req, res) => {
+  const { requests, meta } = await service.listPublic(req.query);
+  return sendSuccess(res, { requests }, { message: 'Open donation requests fetched', meta });
+});
+
 /** GET /requests/:id — single request. */
 const getById = asyncHandler(async (req, res) => {
   const request = await service.getRequest(req.params.id);
@@ -82,6 +88,7 @@ module.exports = {
   create,
   list,
   mine,
+  listPublic,
   getById,
   update,
   remove,

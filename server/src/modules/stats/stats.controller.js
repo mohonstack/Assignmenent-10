@@ -10,4 +10,12 @@ const dashboard = asyncHandler(async (req, res) => {
   return sendSuccess(res, stats, { message: 'Dashboard statistics' });
 });
 
-module.exports = { dashboard };
+/**
+ * GET /api/v1/stats/home — public landing-page counters (no auth).
+ */
+const home = asyncHandler(async (req, res) => {
+  const stats = await statsService.home();
+  return sendSuccess(res, stats, { message: 'Home statistics' });
+});
+
+module.exports = { dashboard, home };

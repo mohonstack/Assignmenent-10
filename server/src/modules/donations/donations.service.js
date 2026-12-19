@@ -227,6 +227,68 @@ async function listMine(userId, query) {
   return runList(buildFilter(query, userId), query);
 }
 
+/**
+ * GET /public — anonymous list of OPEN (pending) requests for the website.
+ *
+ * Privacy first: only the fields the public cards actually display leave the
+ * server. Requester identity/contact details, the full street address and
+ * the free-text message are never projected, and the status filter is hard
+ * coded to 'pending' (query params cannot widen it).
+ *
+ * Sorted soonest-needed first (donationDate is a lexicographically
+ * sortable 'YYYY-MM-DD' string), ties broken newest-first.
+ */
+const PUBLIC_PROJECTION = {
+  recipientName: 1,
+  recipientDistrict: 1,
+  recipientUpazila: 1,
+  hospitalName: 1,
+  bloodGroup: 1,
+  donationDate: 1,
+  donationTime: 1,
+  createdAt: 1,
+};
+
+async function listPublic(query = {}) {
+  await ensureIndexes();
+
+  const page = Math.max(DEFAULT_PAGE, Number(query.page) || DEFAULT_PAGE);
+  const limit = Math.min(MAX_LIMIT, Math.max(1, Number(query.limit) || DEFAULT_LIMIT));
+
+  const filter = { donationStatus: 'pending' };
+  if (query.bloodGroup) filter.bloodGroup = query.bloodGroup;
+
+  const [docs, total] = await Promise.all([
+    requestsCollection()
+      .find(filter, { projection: PUBLIC_PROJECTION })
+      .sort({ donationDate: 1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    requestsCollection().countDocuments(filter),
+  ]);
+
+  return {
+    requests: docs.map((doc) => ({
+      id: doc._id.toString(),
+      recipientName: doc.recipientName ?? null,
+      recipientDistrict: doc.recipientDistrict ?? null,
+      recipientUpazila: doc.recipientUpazila ?? null,
+      hospitalName: doc.hospitalName ?? null,
+      bloodGroup: doc.bloodGroup ?? null,
+      donationDate: doc.donationDate ?? null,
+      donationTime: doc.donationTime ?? null,
+      createdAt: doc.createdAt ?? null,
+    })),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
+}
+
 // ── Update / delete (owner or admin — rules 3, 4, 5) ────────────────────────
 
 /**
@@ -419,6 +481,7 @@ module.exports = {
   getRequest,
   listRequests,
   listMine,
+  listPublic,
   updateRequest,
   deleteRequest,
   setStatus,

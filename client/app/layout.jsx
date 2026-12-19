@@ -2,8 +2,11 @@ import './globals.css';
 import { AuthProvider } from '@/lib/auth';
 
 export const metadata = {
-  title: 'Blood Donation Management',
-  description: 'Find donors, request blood and manage donation campaigns.',
+  title: {
+    default: 'LifeDrop — Find blood donors across Bangladesh',
+    template: '%s | LifeDrop',
+  },
+  description: 'LifeDrop connects voluntary blood donors with patients in need — search donors, open a request and help save lives.',
 };
 
 export default function RootLayout({ children }) {
