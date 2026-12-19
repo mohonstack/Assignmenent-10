@@ -69,7 +69,7 @@ function requestPayload(overrides = {}) {
     hospitalName: 'Public Hospital',
     fullAddress: 'House 9, Road 4, Mirpur, Dhaka',
     bloodGroup: 'O+',
-    donationDate: '2027-04-10',
+    donationDate: '1999-01-01',
     donationTime: '09:30',
     requestMessage: 'Public suite private message',
     ...overrides,
@@ -87,6 +87,14 @@ const mongoose = require('mongoose');
 await mongoose.connect(process.env.DATABASE_URI);
 const db = mongoose.connection;
 
+// This suite's fixture names are unique to it. Stale rows from earlier runs
+// (including crashed ones) pile up on the same soonest-first dates, so clear
+// them before seeding; the end of the run purges them again.
+const FIXTURE_NAMES = ['Public Recipient', 'B Minus Recipient', 'Canceled Recipient'];
+const purgeFixtures = () =>
+  db.collection('donation_requests').deleteMany({ recipientName: { $in: FIXTURE_NAMES } });
+await purgeFixtures();
+
 // ── Setup ────────────────────────────────────────────────────────────────────
 console.log('── Setup ──');
 const requester = await makeUser('req');
@@ -103,12 +111,12 @@ const pendingO = (await api(REQ, { method: 'POST', token: requester.token, body:
 const pendingB = (await api(REQ, {
   method: 'POST',
   token: requester.token,
-  body: requestPayload({ bloodGroup: 'B-', donationDate: '2027-04-12', recipientName: 'B Minus Recipient' }),
+  body: requestPayload({ bloodGroup: 'B-', donationDate: '1999-01-02', recipientName: 'B Minus Recipient' }),
 })).json.data.request;
 const canceled = (await api(REQ, {
   method: 'POST',
   token: requester.token,
-  body: requestPayload({ bloodGroup: 'A+', donationDate: '2027-04-14', recipientName: 'Canceled Recipient' }),
+  body: requestPayload({ bloodGroup: 'A+', donationDate: '1999-01-03', recipientName: 'Canceled Recipient' }),
 })).json.data.request;
 const cancelRes = await api(`${REQ}/${canceled.id}/cancel`, { method: 'POST', token: requester.token });
 if (cancelRes.status !== 200) throw new Error(`setup cancel failed: ${cancelRes.status}`);
@@ -116,9 +124,10 @@ console.log(`setup: 3 users, 2 pending + 1 canceled request`);
 
 // ── GET /api/v1/donations/requests/public ────────────────────────────────────
 console.log('\n── Public request list: access & envelope ──');
-// limit=100: the list is sorted soonest-needed first and the shared test DB
-// holds many older requests — our fixtures are dated 2027, so a default page
-// would not contain them.
+// The list is sorted soonest-needed first, and the shared test DB holds
+// requests from every suite — the fixtures take 1999 dates so they always
+// lead the page (ties break newest-first → this run's rows come first).
+// limit=100 keeps room even when other suites also seed 1999-dated rows.
 const list = await api(`${PUBLIC_REQ}?limit=100`);
 check('no token → 200 (anonymous)', list.status === 200, `got ${list.status}`);
 check('envelope success + message', list.json?.success === true && typeof list.json?.message === 'string');
@@ -259,7 +268,7 @@ check('pendingRequests is an integer ≥ 0 and ≤ total',
   `pending=${homeData.pendingRequests} total=${homeData.totalDonationRequests}`);
 check('pendingRequests includes our 2 open requests', homeData.pendingRequests >= 2,
   `got ${homeData.pendingRequests}`);
-check('totalFunding stays 0 while funding is a scaffold', homeData.totalFunding === 0,
+check('totalFunding is 0 with no verified funding records', homeData.totalFunding === 0,
   `got ${homeData.totalFunding}`);
 
 const donorHome = await api(HOME, { token: requester.token });
@@ -273,5 +282,6 @@ if (failed.length) {
   console.log('Failed:');
   for (const f of failed) console.log(`  ✗ ${f.name}${f.detail ? ` — ${f.detail}` : ''}`);
 }
+await purgeFixtures(); // leave the shared DB as we found it
 await mongoose.disconnect();
 process.exit(failed.length ? 1 : 0);

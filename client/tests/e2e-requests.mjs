@@ -36,7 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const APP = process.env.APP_URL || 'http://localhost:3000';
+const APP = process.env.APP_URL || 'http://localhost:3001';
 const API = 'http://localhost:5000';
 const DEBUG_PORT = 9334;
 const EDGE =

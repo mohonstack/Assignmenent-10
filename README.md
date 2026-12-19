@@ -52,7 +52,7 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
 └── server/                    # Express API
     ├── server.js              # entry point: env → DB → HTTP → shutdown
     ├── .env.example           # environment template (copy to .env)
-    ├── tests/                 # auth + users + donations + stats + public + workflow suites
+    ├── tests/                 # payments + auth + users + donations + stats + public + workflow suites
     └── src/
         ├── app.js             # express wiring: cors → routes → 404 → errors
         ├── config/            # env.js (validated config), db.js (Mongo), cors.js
@@ -65,7 +65,7 @@ Full-stack blood donation platform: donor search, donation requests, blogs, fund
             ├── donations/     # ✅ request CRUD + accept/done/cancel + public list
             ├── donors/        # ✅ public donor search (blood group + location)
             ├── stats/         # ✅ dashboard statistics (staff) + home counters (public)
-            ├── funding/       # 🚧 scaffold
+            ├── funding/       # ✅ SSLCommerz sandbox payments (initiate → verify → funding)
             └── chatbot/       # 🚧 scaffold
 ```
 
@@ -190,10 +190,14 @@ Base URL: `http://localhost:5000` · JSON only.
 | POST/PATCH | `…/requests/:id/done` | assigned donor, volunteer, admin | `inprogress → done` — bumps `donationCount`/`lastDonationDate` (rule 7) |
 | POST/PATCH | `…/requests/:id/cancel` | see matrix below | `pending` by requester/staff, `inprogress` by assigned/staff |
 | POST/PATCH | `…/requests/:id/status` | same actors as above | Generic setter (`inprogress`/`done`/`canceled` — not `pending`) |
-| GET | `/api/v1/stats/dashboard` | admin, volunteer | Dashboard statistics: `totalDonors`, `totalFunding` (0 while the funding module is a scaffold), `totalDonationRequests`, plus chart distributions `requestsByStatus` (0-filled) and `donorsByBloodGroup` |
+| GET | `/api/v1/stats/dashboard` | admin, volunteer | Dashboard statistics: `totalDonors`, `totalFunding` (sum of **verified** funding records), `totalDonationRequests`, plus chart distributions `requestsByStatus` (0-filled) and `donorsByBloodGroup` |
 | GET | `/api/v1/donations/requests/public` | **public** | Open (`pending`) requests for the website — `?bloodGroup=&page=&limit=`, sorted soonest-needed first; projects **only** the public card fields (recipient, district/upazila, hospital, blood group, date, time) — requester identity, message and address never leave the server |
 | GET | `/api/v1/donors` | **public** | Donor search — `?bloodGroup=&district=&upazila=&page=&limit=` (blood group required); active users only, district/upazila matched case-insensitively but exactly; returns only `{name, avatar, bloodGroup, district, upazila}` (avatars forwarded only when they are plain http(s) URLs) |
-| GET | `/api/v1/stats/home` | **public** | Landing-page counters: `totalDonors`, `totalDonationRequests`, `pendingRequests`, `totalFunding` (0) |
+| GET | `/api/v1/stats/home` | **public** | Landing-page counters: `totalDonors`, `totalDonationRequests`, `pendingRequests`, `totalFunding` (verified sum) |
+| GET | `/api/v1/funding` | **public** | Verified funding records — `{transactionId, name, amount, currency, date}` newest-first plus `meta.totalAmount` / `meta.totalCount` |
+| POST | `/api/v1/funding/payments/initiate` | auth | Start a sandbox payment: `{amount}` only (identity comes from the JWT), 10–500000 BDT with ≤2 decimals → unique `tranId` + hosted-checkout `redirectUrl` |
+| GET/POST | `…/payments/success`, `…/payments/fail`, `…/payments/cancel` | browser callback | Return from the checkout — re-validates `val_id` with SSLCommerz, then redirects to `/funding?payment=…&tran_id=…` |
+| POST | `…/payments/ipn` | server callback | SSLCommerz IPN — always re-validated; duplicate callbacks are idempotent |
 
 The same router is also mounted at the plan's alias **`/api/v1/donation-requests`** — every path above works under either prefix.
 
@@ -216,11 +220,20 @@ Canonical values: `pending` (default) → `inprogress` → `done`, with `cancele
 
 Terminal states: `done` and `canceled` accept no further transitions (`409`). Ownership/role checks re-read the user from the DB every request, and rule-10 whitelisting silently strips `requesterId`/`requesterEmail`/`donationStatus`/`acceptedBy` from client update payloads.
 
+### Payments & funding (SSLCommerz sandbox)
+
+Funding runs through SSLCommerz's **hosted checkout** in sandbox mode — credentials (`SSLCOMMERZ_STORE_ID` / `SSLCOMMERZ_STORE_PASSWORD`) live in `.env` (see `.env.example`), never in source.
+
+1. **Initiate** — `POST /api/v1/funding/payments/initiate` (auth) takes `{amount}` only: user id, donor name and email come from the JWT. The amount must be 10–500000 BDT with at most 2 decimals (SSLCommerz's official bounds). Every attempt writes a `payment_transactions` row with a **unique `tranId`** (`status: pending`) and returns the gateway `redirectUrl`.
+2. **Checkout** — the browser follows `redirectUrl` to SSLCommerz's hosted page (`gwprocess/v4/api.php`).
+3. **Callbacks** — `GET|POST …/payments/success|fail|cancel` (browser) and `POST …/payments/ipn` (server) all redirect to `/funding?payment=success|failed|canceled|invalid&tran_id=…`, where the page shows the matching banner.
+4. **Verification** — every callback re-validates `val_id` against SSLCommerz's validation API and re-checks amount/currency/`tran_id` against the stored attempt. Only `VALID`/`VALIDATED` results write to the **`funding`** collection (unique `transactionId` → duplicate callbacks/IPNs stay idempotent); anything else records the attempt as failed/canceled. A frontend "payment succeeded" claim is **never** trusted.
+5. **Totals** — `totalFunding` on the dashboard/home endpoints sums **verified** funding records only; without sandbox credentials the initiate endpoint answers `503`.
+
 ### Scaffolded (return `501 Not implemented yet`)
 
 | Prefix | Planned for |
 |---|---|
-| `/api/v1/funding` | Campaigns + SSLCommerz payments |
 | `/api/v1/chatbot` | AI blood-donation assistant |
 
 Donor search itself is **live** at `GET /api/v1/donors` (public) — see the table above.
@@ -261,9 +274,9 @@ The marketing/public pages live in the route group **`app/(public)/`** — its l
 - **`/` home** — unique gradient hero with a blood-drop/heartbeat visual and the two CTAs (**Join as a donor** → `/register`, **Search donors** → `/search`), live impact counters (`GET /api/v1/stats/home`), blood-donation awareness cards + eligibility checklist, featured open-request preview (`GET /api/v1/donations/requests/public`, hides itself on API errors), a three-step "How it works" band, a contact form (validated in `lib/public-rules.js`, confirms locally — no contact API yet) with the contact info panel, and the professional footer (brand, explore/get-started links, contact block, geodata credit).
 - **`/donation-requests`** — public list of **pending** requests only: cards show recipient, location, blood group, formatted date & time and **View details** → `/donation-requests/[id]` (which still requires authentication for the full body — signed-out visitors get the sign-in CTA). Server pagination, loading/error/empty states.
 - **`/search`** — donor search: blood-group selector (required), district selector, **dependent** upazila selector (disabled until a district is chosen, resets with it). Before any search an idle panel is shown (never stale results); after searching, active donors render as cards with **only** name, avatar, blood group and location — contact details are never sent by the API, so they can never be rendered. Changing any filter returns to the idle panel.
-- **`/funding`** — coming-soon page for the funding module (navbar links here for signed-in members).
+- **`/funding`** — verified funding records table (`GET /api/v1/funding`: transaction id, donor, amount, status, date + running total) with a **Give Fund** button — signed-out visitors are sent to `/login?next=/funding`; giving opens a validated amount modal (10–500000 BDT, the donor's identity shown read-only) and the browser is redirected to the SSLCommerz hosted checkout, with success/failure/cancellation banners after the return redirect.
 - **Geo data** — `data/bd-geo.js`: all **64 districts** and **495 upazilas** from [nuhil/bangladesh-geocode](https://github.com/nuhil/bangladesh-geocode) (trimmed to id + name, alphabetically sorted) with the `upazilasForDistrict()` helper that powers the dependent dropdown. Site identity/contact constants live in `data/site.js`.
-- **Reusable pieces** — `components/public/{RequestCard,DonorCard}`, `components/requests/PublicRequests`, `components/search/DonorSearch`, `components/home/*`, `components/layout/{LogoMark,SiteHeader,SiteFooter}`; pure rules in `lib/public-rules.js` (search/contact validation, `formatDonationDate`/`formatDonationTime`).
+- **Reusable pieces** — `components/public/{RequestCard,DonorCard}`, `components/requests/PublicRequests`, `components/search/DonorSearch`, `components/home/*`, `components/funding/FundingClient` (the `/funding` page), `components/layout/{LogoMark,SiteHeader,SiteFooter}`; pure rules in `lib/public-rules.js` (search/contact validation, `formatDonationDate`/`formatDonationTime`) and `lib/funding-rules.js` (amount validation/formatting) with data fetching in `lib/use-funding.js`.
 
 ### Role-based dashboard shell
 
@@ -280,7 +293,7 @@ Every `/dashboard/*` page shares one responsive layout:
 ### `/dashboard` home
 
 - **Donor** — welcome message, then the **3 most recent personal requests** with a `View all requests` button; when there are none the recent section is hidden and an empty-state CTA is shown instead.
-- **Admin / volunteer** — three statistics cards (**total donors**, **total funding**, **total donation requests**) fed by `GET /api/v1/stats/dashboard`, plus two dependency-free charts: a status donut (`components/dashboard/StatusDonut`) and donors-by-blood-group bars (`components/dashboard/GroupBars`), both fed by pure helpers in `lib/chart-data.js`.
+- **Admin / volunteer** — three statistics cards (**total donors**, **total funding** — verified SSLCommerz payments only —, **total donation requests**) fed by `GET /api/v1/stats/dashboard`, plus two dependency-free charts: a status donut (`components/dashboard/StatusDonut`) and donors-by-blood-group bars (`components/dashboard/GroupBars`), both fed by pure helpers in `lib/chart-data.js`.
 
 ### `/dashboard/profile`
 
@@ -310,41 +323,47 @@ Both pages show loading spinners, empty states ("no matches") and dismissible su
 
 ```bash
 cd client
-npm test                        # profile-state (21) + request-rules (73) + dashboard-rules (60) + public-rules (66)
-node tests/e2e.mjs              # profile E2E  (37 checks, headless Edge)
-node tests/e2e-requests.mjs     # requests E2E (73 checks; APP_URL to override :3000)
-node tests/e2e-dashboard.mjs    # dashboard E2E (68 checks; APP_URL=http://localhost:3001)
-node tests/e2e-public.mjs       # public site E2E (74 checks; APP_URL=http://localhost:3001)
-node tests/e2e-workflow.mjs     # acceptance workflow E2E (49 checks; APP_URL=http://localhost:3001)
+npm test                        # profile-state (21) + request-rules (73) + dashboard-rules (60) + public-rules (66) + funding-rules (28)
+node tests/e2e.mjs              # profile E2E (37 checks, headless Edge)
+node tests/e2e-requests.mjs     # requests E2E (73 checks)
+node tests/e2e-dashboard.mjs    # dashboard E2E (68 checks)
+node tests/e2e-public.mjs       # public site E2E (75 checks)
+node tests/e2e-workflow.mjs     # acceptance workflow E2E (49 checks)
+node tests/e2e-funding.mjs      # funding/payment E2E (28 checks)
 ```
+
+Every suite defaults to `APP_URL=http://localhost:3001` (`APP_URL` overrides it).
 
 ## Tests
 
 Integration suites are dependency-free (plain Node + `fetch`) and run against the live server.
 
-**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **424 assertions**:
+**Server** (terminal 1: `cd server && npm start`, terminal 2: `cd server && npm test`) — **482 assertions**:
 
+- `test:payments` — **58 assertions**: the SSLCommerz sandbox flow against a **mock gateway** (spawned instances on dynamic ports) — initiate validation (amount bounds/decimals, `503` when credentials are missing), success callback → validation-API confirmation → `funding` row (user id, donor name, amount, transaction id, payment status, date), duplicate callback + IPN → still exactly one record, IPN-only success, fail/cancel paths (incl. cancel-after-paid), 6 invalid `val_id` variants + unknown `tran_id`, dashboard `totalFunding` = baseline + verified sum, and start/end cleanup of the suite's own rows so the other suites keep seeing a clean total.
 - `test:auth` — **62 assertions**: registration (incl. hostile `role`/`status`/`donationCount` injection), validation, duplicate email, login (correct/wrong/blocked), JWT verification, missing/garbage/tampered/forged tokens, blocked-user rejection, logout + session revocation, JWKS/`get-session`/`token` native endpoints, Origin-based CSRF rejection.
 - `test:users` — **81 assertions**: own-profile read/update, email read-only (payload ignored, DB unchanged), hostile-field stripping, avatar failure is all-or-nothing, admin list + active/blocked/search/role filters + pagination, access control (donor 403, unauthenticated 401), detail 400/404, donor → volunteer/admin role changes, unauthorized role changes blocked (403), self-role-change and self-block refused (403), blocked users rejected on every protected operation (403) and restored after unblock.
 - `test:donations` — **147 assertions**: create with token-derived ownership (hostile `requesterId`/`donationStatus` stripped, default `pending`), all field validations incl. `donationDate` calendar check, list/mine pagination + status/search filters, owner-vs-staff access matrix (rules 2–5), update/delete rules, accept (rules 6, 8 — including a **concurrent double-accept race** → exactly one `200` + one `409`), done side effects (rule 7), cancel matrix, generic `/status` endpoint + aliases, and the `/api/v1/donation-requests` alias mount.
-- `test:stats` — **15 assertions**: `GET /api/v1/stats/dashboard` access (401 / donor 403 / admin 200 / volunteer 200), payload shape (three totals + `requestsByStatus` + `donorsByBloodGroup`), consistency (status counts sum to the request total, blood-group counts never exceed the donor total, funding stays 0 while the funding module is a scaffold) and admin/volunteer payload parity.
+- `test:stats` — **15 assertions**: `GET /api/v1/stats/dashboard` access (401 / donor 403 / admin 200 / volunteer 200), payload shape (three totals + `requestsByStatus` + `donorsByBloodGroup`), consistency (status counts sum to the request total, blood-group counts never exceed the donor total, `totalFunding` = the verified sum — 0 with no verified records) and admin/volunteer payload parity.
 - `test:public` — **47 assertions**: `GET /api/v1/donations/requests/public` (200 anonymous, pending-only rows — canceled never leaks, public projection only, no requester email/name/message/address anywhere in the payload, blood-group filter, paging, 400 on bad input, staff list still 401), `GET /api/v1/donors` (200 anonymous, blood group required/enum → 400, district filters case-insensitive **but exact**, upazila filter, blocked donors excluded then restored, card-field projection with no email/role/status/id), and `GET /api/v1/stats/home` (public four-counter shape, `pending ≤ total`, funding 0).
 - `test:workflow` — **72 assertions**: the donation acceptance workflow end-to-end — accept assigns the **token** donor (`acceptedBy`/`acceptedByName`/`acceptedByEmail`, hostile body fields ignored), a **4-way concurrent accept race** → exactly one `200` + three `409` with the winner recorded as the assignee, the **full 4 states × 3 actions transition matrix** (incl. `inprogress → accept`, `canceled → done/accept`, terminal re-attempts, and stranger-actor `403`s with rejection-preservation checks), the generic `/:id/status` endpoint mirroring the matrix, the unauthorized-update matrix (401 unauthenticated, blocked `403`, stranger/volunteer field edits + deletes `403`, admin `200`, spoofed `requesterId`/`requesterEmail`/`donationStatus`/`acceptedBy` stripped, malformed id `400`, missing id `404`), and done crediting the assigned donor (`donationCount +1`, `lastDonationDate` set, requester untouched).
 
-**Client** (`cd client && npm test`) — **220 assertions**:
+**Client** (`cd client && npm test`) — **248 assertions**:
 
 - `profile-state` — **21**: reducer transitions for view → edit → saving → success/error → view.
 - `request-rules` — **73**: validation rules (mirroring the API) and the permission matrix for every (role × status × action) combination — Donate/Done/Cancel/Edit/Delete visibility, including the requirement-6 display rules (Done/Cancel on `inprogress` belong to the assigned donor only — staff included — while an assigned volunteer still sees them) and requirement 7 hiding after done/canceled.
 - `dashboard-rules` — **60**: role → sidebar navigation (deny-by-default route access, donor fallback, unique testids), active-path matching, donut segments (percentages, colours, zero-fill), bar rows (sorting, shares) and funding formatting.
 - `public-rules` — **66**: `data/bd-geo.js` integrity (exactly 64 sorted districts, all 495 upazilas link to a known district, Dhaka/Savar/Dhamrai lookups, `upazilasForDistrict` edge cases) and `lib/public-rules.js` (donor-search validation incl. upazila-requires-district, contact-form validation, timezone-safe `formatDonationDate`/`formatDonationTime` incl. invalid inputs).
+- `funding-rules` — **28**: `lib/funding-rules.js` — BDT currency constant + SSLCommerz official bounds (min ৳10 / max ৳500,000), required/NaN/boolean rejection, min-max boundary acceptance, at most 2 decimal places, and `toAmount` parsing/rounding.
 
 **Browser E2E** (headless Edge over CDP; both servers must run):
 
 - `node tests/e2e.mjs` — **37 checks**: profile register → disabled-by-default form, email non-editable in edit mode, save + persistence after reload, cancel reverts, loading state on a throttled network, error state when ImageBB is unconfigured (input preserved, no key leak), logout/login round-trip, and the unauthenticated route guard.
 - `node tests/e2e-requests.mjs` — **73 checks**: register/nav, create with client validation, status filters, server pagination (2 pages), edit round-trip, delete via confirmation modal + pagination recalculation, owner detail permissions (never sees Accept on own request), signed-out CTA (no data leak), `?next=` login return, donor accept → done flow, third-donor limits, volunteer status-only rights (rule 5), admin full rights (rule 4), logout.
 - `node tests/e2e-dashboard.mjs` — **68 checks**: donor home (welcome, ≤3 recent requests, View-all, empty state hides the recent section, AccessDenied on staff pages), admin statistics cards + donut + bars, `/dashboard/all-users` (search, role/status filters, block → confirm → flash, unblock, promote to volunteer, self-row actions disabled), volunteer parity + status-only actions on all requests (accept/cancel work, no Edit/Delete on others' rows, never Accept own), admin delete via confirmation modal, and the mobile drawer (hamburger, overlay, role-based links, desktop restore).
-- `node tests/e2e-public.mjs` — **74 checks**: logged-out navbar (logo · requests · login, no funding/avatar), hero CTAs, awareness cards, live impact counters, featured open requests (canceled never shown), contact-form validation → success → reset, footer content; `/donation-requests` card fields with formatted date/time, pagination to page 2, signed-out detail CTA with **no data leak**; `/search` idle-before-search, blood-group required error, dependent upazila (disabled → options → values), results with no email/role exposure, filter change resets to idle; logged-in navbar (funding link, avatar dropdown → dashboard, logout restores the logged-out nav); mobile 375px hamburger panel navigation; `/funding` coming-soon page.
+- `node tests/e2e-public.mjs` — **75 checks**: logged-out navbar (logo · requests · login, no funding/avatar), hero CTAs, awareness cards, live impact counters, featured open requests (canceled never shown), contact-form validation → success → reset, footer content; `/donation-requests` card fields with formatted date/time, pagination to page 2, signed-out detail CTA with **no data leak**; `/search` idle-before-search, blood-group required error, dependent upazila (disabled → options → values), results with no email/role exposure, filter change resets to idle; logged-in navbar (funding link, avatar dropdown → dashboard, logout restores the logged-out nav); mobile 375px hamburger panel navigation; `/funding` records table + Give Fund while signed out. Seeded rows are purged from the DB at the start and end of every run.
 - `node tests/e2e-workflow.mjs` — **49 checks**: the acceptance workflow on `/donation-requests/[id]` — every request field rendered; the **Donate** button (label exactly `Donate`) opens the confirmation modal with the signed-in donor's **name + email as read-only inputs** (values match the session user); confirm → `inprogress` + assigned-donor block showing **name and email**; visibility matrix — assigned donor sees Done/Cancel, a volunteer/admin/stranger on someone else's `inprogress` request sees **none of them** (admin keeps Edit/Delete), Donate disappears once assigned; mark done → Done/Cancel and the assigned-donor block hide again; stranger sees no actions on a done request; API-level double accept → `409` with the first assignee preserved, unauthenticated accept → `401`.
+- `node tests/e2e-funding.mjs` — **28 checks**: the funding flow end-to-end — anonymous `/funding` shows seeded verified records (donor, formatted amount, date, Verified badge) with `total = baseline + seeds` and Give Fund → `/login?next=/funding`; signed-in modal with read-only donor identity and amount validation (required / below ৳10 / above ৳500,000); a **stubbed** `/payments/initiate` so the browser follows `redirectUrl` exactly as it would to the hosted checkout, then the API-verified `?payment=success` banner; direct `?payment=failed` / `canceled` / `invalid` banners; admin + volunteer dashboards show the total verified funding; `E2EFUND-` seeds removed at start and end.
 
 ## Module Conventions
 
@@ -357,6 +376,6 @@ Integration suites are dependency-free (plain Node + `fetch`) and run against th
 ## Roadmap
 
 Stages 0–9 are documented in [DEVELOPMENT_PLAN.md](./DEVELOPMENT_PLAN.md):
-foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests (✅) → ImageBB + blogs → SSLCommerz → stats + chatbot → Next.js client foundation (✅) + feature slices → hardening & deploy.
+foundation (✅) → auth/roles (✅) → users & profile (✅) → donation requests (✅) → ImageBB + blogs → SSLCommerz (✅) → stats + chatbot → Next.js client foundation (✅) + feature slices → hardening & deploy.
 
 The **public website** — responsive navbar/footer, landing page, public pending-request list and donor search (Bangladesh district/upazila data) — is implemented ✅ on top of the public endpoints above.

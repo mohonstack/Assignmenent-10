@@ -476,8 +476,8 @@ async function main() {
       `got ${donorCount}`);
     check('total requests card ≥ the 5 we seeded',
       Number.isInteger(requestCount) && requestCount >= 5, `got ${requestCount}`);
-    check('total funding card shows ৳0 (funding module is a scaffold)',
-      (await textOf(cdp, `[data-testid="stat-funding-value"]`)) === '৳0');
+    check('total funding card shows a formatted taka total (verified payments)',
+      (await textOf(cdp, `[data-testid="stat-funding-value"]`)).startsWith('৳'));
     await waitFor(cdp, `document.querySelector('[data-testid="status-donut"]')`, 15000, 'status donut');
     check('status donut rendered', true);
     check('donut legend lists all 4 statuses',

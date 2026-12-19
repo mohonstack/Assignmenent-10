@@ -100,6 +100,15 @@ const config = {
   IMAGEBB_API_KEY: read('IMAGEBB_API_KEY'),
   SSLCOMMERZ_STORE_ID: read('SSLCOMMERZ_STORE_ID'),
   SSLCOMMERZ_STORE_PASSWORD: read('SSLCOMMERZ_STORE_PASSWORD'),
+  // SSLCommerz gateway base — sandbox by default (requirement: sandbox mode
+  // first). Flip to https://securepay.sslcommerz.com only for live payments.
+  SSLCOMMERZ_BASE_URL: read('SSLCOMMERZ_BASE_URL', {
+    fallback: 'https://sandbox.sslcommerz.com',
+  }),
+  // Public URL of the FRONTEND — where the API sends the browser after a
+  // callback has been processed (/funding?payment=…). The public API origin
+  // itself (callback target + IPN listener) reuses BETTER_AUTH_URL.
+  APP_BASE_URL: read('APP_BASE_URL', { fallback: 'http://localhost:3001' }),
   AI_API_KEY: read('AI_API_KEY'),
 };
 

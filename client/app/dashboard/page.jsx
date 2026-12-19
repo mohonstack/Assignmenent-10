@@ -71,7 +71,7 @@ function StaffHome() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard icon="🩸" label="Total donors" value={stats.totalDonors} testid="stat-donors" />
-        <StatCard icon="💰" label="Total funding" value={formatTaka(stats.totalFunding)} hint="No campaigns yet" testid="stat-funding" />
+        <StatCard icon="💰" label="Total funding" value={formatTaka(stats.totalFunding)} hint="Verified payments only" testid="stat-funding" />
         <StatCard icon="📝" label="Total donation requests" value={stats.totalDonationRequests} testid="stat-requests" />
       </div>
 

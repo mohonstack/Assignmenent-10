@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node tests/profile-state.test.mjs && node tests/request-rules.test.mjs && node tests/dashboard-rules.test.mjs && node tests/public-rules.test.mjs"
+    "test": "node tests/profile-state.test.mjs && node tests/request-rules.test.mjs && node tests/dashboard-rules.test.mjs && node tests/public-rules.test.mjs && node tests/funding-rules.test.mjs"
   },
   "dependencies": {
     "next": "^15.3.0",

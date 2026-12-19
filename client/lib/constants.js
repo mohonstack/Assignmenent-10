@@ -23,6 +23,9 @@ export const USERS_API = '/api/v1/users';
 /** Dashboard statistics API path (admin + volunteer). */
 export const STATS_API = '/api/v1/stats';
 
+/** Funding / SSLCommerz payments API path (public list + payment session). */
+export const FUNDING_API = '/api/v1/funding';
+
 /** Canonical donation statuses — must match server donations.validation.js. */
 export const DONATION_STATUSES = ['pending', 'inprogress', 'done', 'canceled'];
 

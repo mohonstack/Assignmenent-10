@@ -6,8 +6,8 @@
  *   - access: unauthenticated 401 · donor 403 · admin 200 · volunteer 200
  *   - payload: three totals + requestsByStatus + donorsByBloodGroup
  *   - consistency: status counts sum to the request total, blood-group
- *     counts never exceed the donor total, funding stays 0 while the
- *     funding module is a scaffold.
+ *     counts never exceed the donor total, funding is the verified sum
+ *     (0 with no verified records).
  */
 const BASE = 'http://localhost:5000';
 const results = [];
@@ -116,7 +116,7 @@ check('totalDonors is a non-negative integer',
 check('totalDonationRequests is a non-negative integer',
   Number.isInteger(data.totalDonationRequests) && data.totalDonationRequests >= created.length,
   `got ${data.totalDonationRequests}`);
-check('totalFunding is 0 while funding is a scaffold', data.totalFunding === 0, `got ${data.totalFunding}`);
+check('totalFunding is 0 with no verified funding records', data.totalFunding === 0, `got ${data.totalFunding}`);
 
 const byStatus = data.requestsByStatus || {};
 const STATUS_KEYS = ['pending', 'inprogress', 'done', 'canceled'];

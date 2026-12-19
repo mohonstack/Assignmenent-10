@@ -24,12 +24,15 @@
  *   4.  logged-in navbar — funding link + avatar dropdown (dashboard, log
  *       out), logout restores the logged-out nav without leaving the page
  *   5.  mobile (375px) — hamburger panel below md, panel navigation works
- *   6.  /funding — coming-soon page
+ *   6.  /funding — records table + Give Fund button (logged out) + navbar
+ *       requests link still reachable
  */
 import { spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const APP = process.env.APP_URL || 'http://localhost:3001';
 const API = 'http://localhost:5000';
@@ -37,6 +40,9 @@ const DEBUG_PORT = 9336;
 const EDGE =
   process.env.EDGE_PATH ||
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const serverDir = path.resolve(here, '..', '..', 'server');
 
 const results = [];
 function check(name, condition, detail = '') {
@@ -310,6 +316,35 @@ async function seedRequest(token, recipientName, overrides = {}) {
   return res.json.data.request.id;
 }
 
+// ── DB hygiene (server's mongoose — seeds must not crowd other suites) ──────
+async function withDb(fn) {
+  const serverRequire = createRequire(path.join(serverDir, 'package.json'));
+  const mongoose = serverRequire('mongoose');
+  const envText = await readFile(path.join(serverDir, '.env'), 'utf8');
+  const dbUri = envText.match(/^DATABASE_URI\s*=\s*(.+)$/m)?.[1]?.trim();
+  if (!dbUri) throw new Error('DATABASE_URI not found in server/.env');
+  await mongoose.connect(dbUri);
+  try {
+    return await fn(mongoose);
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
+/**
+ * Remove this suite's seeded requests. They are dated 1999 so they always
+ * sort first on the public list — left behind, they would eventually crowd
+ * the server public suite's fixtures off page 1 (start = crashed-run
+ * insurance, end = hygiene).
+ */
+async function cleanupSeeds() {
+  await withDb(async (mongoose) => {
+    await mongoose.connection.db
+      .collection('donation_requests')
+      .deleteMany({ recipientName: { $regex: '^E2E (Open|Canceled)' } });
+  });
+}
+
 // ── UI session helpers ───────────────────────────────────────────────────────
 async function loginVia(cdp, email) {
   await goto(cdp, `/login?next=${encodeURIComponent('/dashboard')}`);
@@ -338,6 +373,7 @@ async function assertServersUp() {
 // ── Test ─────────────────────────────────────────────────────────────────────
 async function main() {
   await assertServersUp();
+  await cleanupSeeds(); // crashed-run insurance before we seed our own
 
   const stamp = Date.now();
   const EMAIL_R = `e2e-pub-r-${stamp}@test.dev`; // requester (creates the seeds)
@@ -567,9 +603,10 @@ async function main() {
     // 6. Funding page ─────────────────────────────────────────────────────────
     console.log('\n── /funding ──');
     await goto(cdp, '/funding');
-    await waitFor(cdp, `document.querySelector('[data-testid="funding-soon"]')`, 20000, 'funding page');
-    check('funding coming-soon page renders', await exists(cdp, '[data-testid="funding-soon"]'));
+    await waitFor(cdp, `document.querySelector('[data-testid="funding-table"]')`, 20000, 'funding page');
+    check('funding page renders the records table', await exists(cdp, '[data-testid="funding-table"]'));
     check('funding: heading present', await bodyIncludes(cdp, 'Funding & campaigns'));
+    check('funding: Give Fund button shown while logged out', await exists(cdp, '[data-testid="give-fund"]'));
     check('funding: navbar requests link still reachable', await exists(cdp, '[data-testid="site-nav-requests"]'));
   } finally {
     try {
@@ -578,6 +615,7 @@ async function main() {
       /* already gone */
     }
   }
+  await cleanupSeeds().catch(() => {});
 
   // ── Summary ────────────────────────────────────────────────────────────────
   const failed = results.filter((r) => !r.ok);

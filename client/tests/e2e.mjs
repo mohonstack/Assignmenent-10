@@ -26,7 +26,7 @@ import { mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-const APP = process.env.APP_URL || 'http://localhost:3000';
+const APP = process.env.APP_URL || 'http://localhost:3001';
 const API = 'http://localhost:5000';
 const DEBUG_PORT = 9333;
 const EDGE =
@@ -107,6 +107,17 @@ async function waitFor(cdp, expression, timeout = 20000, label = expression) {
 async function goto(cdp, pathname) {
   await cdp.send('Page.navigate', { url: APP + pathname });
   await waitFor(cdp, `document.readyState === 'complete'`, 20000, 'document ready');
+}
+
+/** Wait until React has hydrated a control (SSR HTML precedes the handlers). */
+async function waitForHydration(cdp, selector, timeout = 20000, label = `${selector} hydrated`) {
+  const sel = JSON.stringify(selector);
+  await waitFor(
+    cdp,
+    `(() => { const el = document.querySelector(${sel}); return Boolean(el) && Object.keys(el).some((k) => k.startsWith('__reactProps')); })()`,
+    timeout,
+    label
+  );
 }
 
 const q = (selector) => JSON.stringify(selector);
@@ -247,6 +258,7 @@ async function main() {
     console.log('\n── Register through the UI ──');
     await goto(cdp, '/register');
     await waitFor(cdp, `document.querySelector('#reg-name')`, 20000, 'register form');
+    await waitForHydration(cdp, '#reg-name', 20000, 'register form hydrated');
     check('register page renders its form', true);
 
     await typeInto(cdp, '#reg-name', 'E2E Test Donor');

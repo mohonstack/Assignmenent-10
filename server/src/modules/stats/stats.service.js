@@ -4,10 +4,11 @@
  * Collections (raw driver, same style as the users & donations modules):
  *   user             — Better Auth's collection (role: donor …)
  *   donation_requests — donation request documents
+ *   funding          — verified SSLCommerz payments (see funding.service.js)
  *
- * totalFunding is 0 while the funding module is a scaffold (no campaigns or
- * payments exist yet); once /api/v1/funding lands this reads the payments
- * collection instead. Everything else is a live count/aggregation.
+ * totalFunding is the sum of VERIFIED funding records only — pending,
+ * failed or canceled payment attempts never contribute (admin + volunteer
+ * dashboards show the total verified funding amount).
  *
  * Authorization lives in the routes (requireAuth + requireStaff) — these
  * functions only compute numbers.
@@ -15,6 +16,7 @@
 const mongoose = require('mongoose');
 
 const ApiError = require('../../utils/ApiError');
+const fundingService = require('../funding/funding.service');
 
 /** Canonical statuses — must match donations.validation.js STATUSES. */
 const STATUS_KEYS = ['pending', 'inprogress', 'done', 'canceled'];
@@ -40,20 +42,22 @@ async function dashboard() {
   const db = mongoose.connection.db;
   if (!db) throw ApiError.internal('Database is not connected');
 
-  const [totalDonors, totalDonationRequests, statusRows, bloodGroupRows] = await Promise.all([
-    usersCollection().countDocuments({ role: 'donor' }),
-    requestsCollection().countDocuments({}),
-    requestsCollection()
-      .aggregate([{ $group: { _id: '$donationStatus', count: { $sum: 1 } } }])
-      .toArray(),
-    usersCollection()
-      .aggregate([
-        { $match: { role: 'donor' } },
-        { $group: { _id: '$bloodGroup', count: { $sum: 1 } } },
-        { $sort: { _id: 1 } },
-      ])
-      .toArray(),
-  ]);
+  const [totalDonors, totalDonationRequests, statusRows, bloodGroupRows, totalFunding] =
+    await Promise.all([
+      usersCollection().countDocuments({ role: 'donor' }),
+      requestsCollection().countDocuments({}),
+      requestsCollection()
+        .aggregate([{ $group: { _id: '$donationStatus', count: { $sum: 1 } } }])
+        .toArray(),
+      usersCollection()
+        .aggregate([
+          { $match: { role: 'donor' } },
+          { $group: { _id: '$bloodGroup', count: { $sum: 1 } } },
+          { $sort: { _id: 1 } },
+        ])
+        .toArray(),
+      fundingService.totalVerifiedFunding(),
+    ]);
 
   // Every canonical status is present (0-filled) so charts stay stable.
   const requestsByStatus = Object.fromEntries(STATUS_KEYS.map((key) => [key, 0]));
@@ -68,8 +72,8 @@ async function dashboard() {
 
   return {
     totalDonors,
-    // Funding module not built yet — no campaigns/payments exist.
-    totalFunding: 0,
+    // Sum of verified SSLCommerz payments only (funding.service.js).
+    totalFunding,
     totalDonationRequests,
     requestsByStatus,
     donorsByBloodGroup,
@@ -78,9 +82,9 @@ async function dashboard() {
 
 /**
  * Landing-page counters (DEVELOPMENT_PLAN.md §7.7 — GET /stats/home).
- * Public on purpose: three numbers, nothing sensitive. totalFunding stays 0
- * while the funding module is a scaffold; pendingRequests powers the
- * "open requests" callout on the home page.
+ * Public on purpose: three numbers, nothing sensitive. totalFunding is the
+ * verified funding sum; pendingRequests powers the "open requests" callout
+ * on the home page.
  *
  * @returns {Promise<{totalDonors: number, totalDonationRequests: number,
  *   pendingRequests: number, totalFunding: number}>}
@@ -89,13 +93,14 @@ async function home() {
   const db = mongoose.connection.db;
   if (!db) throw ApiError.internal('Database is not connected');
 
-  const [totalDonors, totalDonationRequests, pendingRequests] = await Promise.all([
+  const [totalDonors, totalDonationRequests, pendingRequests, totalFunding] = await Promise.all([
     usersCollection().countDocuments({ role: 'donor' }),
     requestsCollection().countDocuments({}),
     requestsCollection().countDocuments({ donationStatus: 'pending' }),
+    fundingService.totalVerifiedFunding(),
   ]);
 
-  return { totalDonors, totalDonationRequests, pendingRequests, totalFunding: 0 };
+  return { totalDonors, totalDonationRequests, pendingRequests, totalFunding };
 }
 
 module.exports = { dashboard, home, STATUS_KEYS };
