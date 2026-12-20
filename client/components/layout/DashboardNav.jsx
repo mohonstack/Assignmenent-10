@@ -17,9 +17,14 @@ export default function DashboardNav({ onOpenMenu }) {
         aria-label="Open menu"
         data-testid="mobile-menu-button"
       >
-        ☰
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
+        </svg>
       </button>
-      <Link href="/" className="btn btn-ghost px-2 text-primary font-bold normal-case text-lg gap-2">
+      <Link
+        href="/"
+        className="mb-1 flex items-center gap-2 px-2 py-1 text-lg font-extrabold tracking-tight text-primary"
+      >
         <LogoMark className="h-7 w-7" />
         LifeDrop
       </Link>

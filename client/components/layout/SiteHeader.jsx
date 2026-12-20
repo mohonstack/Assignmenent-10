@@ -22,7 +22,7 @@ function NavLink({ href, testid, active, children }) {
     <Link
       href={href}
       data-testid={testid}
-      className={`rounded-btn px-3 py-2 text-sm font-medium transition ${
+      className={`rounded-full px-3 py-2 text-sm font-medium transition ${
         active ? 'bg-primary/10 text-primary' : 'text-base-content/75 hover:bg-base-200 hover:text-base-content'
       }`}
       aria-current={active ? 'page' : undefined}
@@ -114,7 +114,7 @@ export default function SiteHeader() {
                   aria-expanded={menuOpen}
                   data-testid="site-avatar"
                 >
-                  <Avatar src={user.avatar} name={user.name} size="sm" />
+                  <Avatar src={user.image} name={user.name} size="sm" />
                   <span className="hidden max-w-[9rem] truncate text-sm font-medium lg:inline">{user.name}</span>
                   <ChevronDown className={`h-4 w-4 text-base-content/60 transition ${menuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -151,7 +151,7 @@ export default function SiteHeader() {
                 )}
               </div>
             ) : (
-              <Link href="/login" className="btn btn-primary btn-sm ml-2" data-testid="site-login">
+              <Link href="/login" className="btn btn-primary btn-sm ml-2 rounded-full" data-testid="site-login">
                 Login
               </Link>
             ))}
@@ -194,7 +194,7 @@ export default function SiteHeader() {
             {loading ? null : user ? (
               <>
                 <div className="flex items-center gap-2 px-3 py-1.5 text-xs text-base-content/60">
-                  <Avatar src={user.avatar} name={user.name} size="sm" />
+                  <Avatar src={user.image} name={user.name} size="sm" />
                   <span className="truncate">{user.name}</span>
                 </div>
                 <Link
@@ -216,7 +216,7 @@ export default function SiteHeader() {
             ) : (
               <Link
                 href="/login"
-                className="btn btn-primary btn-sm mt-1"
+                className="btn btn-primary btn-sm mt-1 rounded-full"
                 data-testid="site-mobile-login"
               >
                 Login

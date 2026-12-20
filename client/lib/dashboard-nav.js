@@ -15,24 +15,25 @@ const ROUTE_ACCESS = [
   { match: '/dashboard/all-blood-donation-request', roles: ['admin', 'volunteer'] },
 ];
 
-/** Sidebar items per role (order = display order). */
+/** Sidebar items per role (order = display order).
+ *  `icon` is a key resolved to an SVG in components/layout/DashboardSidebar.jsx. */
 const NAV_ITEMS = {
   donor: [
-    { href: '/dashboard', label: 'Dashboard', icon: '🏠', testid: 'nav-home' },
-    { href: '/dashboard/my-donation-requests', label: 'My Requests', icon: '📋', testid: 'nav-my-requests' },
-    { href: '/dashboard/create-donation-request', label: 'Create Request', icon: '➕', testid: 'nav-create-request' },
-    { href: '/dashboard/profile', label: 'Profile', icon: '👤', testid: 'nav-profile' },
+    { href: '/dashboard', label: 'Dashboard', icon: 'home', testid: 'nav-home' },
+    { href: '/dashboard/my-donation-requests', label: 'My Requests', icon: 'my-requests', testid: 'nav-my-requests' },
+    { href: '/dashboard/create-donation-request', label: 'Create Request', icon: 'create', testid: 'nav-create-request' },
+    { href: '/dashboard/profile', label: 'Profile', icon: 'profile', testid: 'nav-profile' },
   ],
   volunteer: [
-    { href: '/dashboard', label: 'Dashboard', icon: '🏠', testid: 'nav-home' },
-    { href: '/dashboard/all-blood-donation-request', label: 'All Requests', icon: '🗂️', testid: 'nav-all-requests' },
-    { href: '/dashboard/profile', label: 'Profile', icon: '👤', testid: 'nav-profile' },
+    { href: '/dashboard', label: 'Dashboard', icon: 'home', testid: 'nav-home' },
+    { href: '/dashboard/all-blood-donation-request', label: 'All Requests', icon: 'all-requests', testid: 'nav-all-requests' },
+    { href: '/dashboard/profile', label: 'Profile', icon: 'profile', testid: 'nav-profile' },
   ],
   admin: [
-    { href: '/dashboard', label: 'Dashboard', icon: '🏠', testid: 'nav-home' },
-    { href: '/dashboard/all-users', label: 'All Users', icon: '👥', testid: 'nav-all-users' },
-    { href: '/dashboard/all-blood-donation-request', label: 'All Requests', icon: '🗂️', testid: 'nav-all-requests' },
-    { href: '/dashboard/profile', label: 'Profile', icon: '👤', testid: 'nav-profile' },
+    { href: '/dashboard', label: 'Dashboard', icon: 'home', testid: 'nav-home' },
+    { href: '/dashboard/all-users', label: 'All Users', icon: 'users', testid: 'nav-all-users' },
+    { href: '/dashboard/all-blood-donation-request', label: 'All Requests', icon: 'all-requests', testid: 'nav-all-requests' },
+    { href: '/dashboard/profile', label: 'Profile', icon: 'profile', testid: 'nav-profile' },
   ],
 };
 

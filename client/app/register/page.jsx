@@ -13,6 +13,8 @@ import { useAuth } from '@/lib/auth';
 import Alert from '@/components/ui/Alert';
 import Button from '@/components/ui/Button';
 import FormField from '@/components/ui/FormField';
+import LogoMark from '@/components/layout/LogoMark';
+import { SITE_NAME, SITE_TAGLINE } from '@/data/site';
 
 const INITIAL = {
   name: '',
@@ -71,8 +73,17 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 py-8">
-      <div className="card bg-base-100 shadow-xl w-full max-w-lg">
+    <main className="flex min-h-screen flex-col items-center justify-center gap-6 bg-base-200 px-4 py-10">
+      <Link href="/" className="flex items-center gap-2.5" aria-label="LifeDrop home">
+        <LogoMark className="h-11 w-11" />
+        <span className="flex flex-col leading-none">
+          <span className="text-xl font-extrabold tracking-tight text-primary">{SITE_NAME}</span>
+          <span className="text-[10px] font-medium uppercase tracking-widest text-base-content/50">
+            {SITE_TAGLINE}
+          </span>
+        </span>
+      </Link>
+      <div className="card w-full max-w-lg bg-base-100 shadow-xl">
         <div className="card-body gap-4">
           <div className="text-center">
             <h1 className="text-2xl font-bold text-primary">Create your account</h1>

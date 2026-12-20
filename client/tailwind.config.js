@@ -6,7 +6,16 @@
 module.exports = {
   content: ['./app/**/*.{js,jsx}', './components/**/*.{js,jsx}'],
   theme: {
-    extend: {},
+    extend: {
+      colors: {
+        /* Named brand surfaces — the one dark used by the footer and the
+           contact info card (warm near-black that belongs to the red brand). */
+        ink: {
+          DEFAULT: '#160b0d',
+          content: '#f6e7e9',
+        },
+      },
+    },
   },
   plugins: [require('daisyui')],
   daisyui: {
@@ -26,12 +35,12 @@ module.exports = {
           'base-200': '#f5f5f5',
           'base-300': '#e5e5e5',
           'base-content': '#111827',
-          info: '#3b82f6',
+          info: '#2563eb',
           'info-content': '#ffffff',
-          success: '#16a34a',
+          success: '#15803d',
           'success-content': '#ffffff',
-          warning: '#f59e0b',
-          'warning-content': '#111827',
+          warning: '#b45309',
+          'warning-content': '#ffffff',
           error: '#dc2626',
           'error-content': '#ffffff',
         },

@@ -15,6 +15,14 @@
     sans-serif;
 }
 
+/* ── Brand surfaces ───────────────────────────────────────────────────────── */
+/* The one hero gradient: secondary → primary → a brighter red stop.
+   Kept as a named class so the landing banner stays a single source of truth
+   (the stops are the theme's own secondary/primary/error reds). */
+.ld-hero {
+  background-image: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 55%, #dc2626 100%);
+}
+
 /* ── Public landing-page motion (hero chips, pulse rings) ─────────────────── */
 @keyframes ld-float {
   0%,

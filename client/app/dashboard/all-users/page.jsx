@@ -331,6 +331,7 @@ export default function AllUsersPage() {
                           <Button
                             variant="error"
                             size="sm"
+                            className="btn-outline"
                             disabled={isSelf}
                             loading={busy}
                             onClick={() => setConfirming({ type: 'block', target: u })}
@@ -342,6 +343,7 @@ export default function AllUsersPage() {
                           <Button
                             variant="neutral"
                             size="sm"
+                            className="btn-outline"
                             disabled={isSelf}
                             loading={busy}
                             onClick={() => setConfirming({ type: 'unblock', target: u })}

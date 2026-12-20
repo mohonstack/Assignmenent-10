@@ -29,7 +29,7 @@ export default function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`btn ${VARIANTS[variant] || VARIANTS.primary} ${sizeClass} ${block ? 'w-full' : ''} ${className}`}
+      className={`btn rounded-full ${VARIANTS[variant] || VARIANTS.primary} ${sizeClass} ${block ? 'w-full' : ''} ${className}`}
       {...rest}
     >
       {loading && <span className="loading loading-spinner loading-xs" aria-hidden="true" />}

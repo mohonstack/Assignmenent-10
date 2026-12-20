@@ -122,7 +122,7 @@ export default function FundingClient() {
         <span className="inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary">
           Verified giving
         </span>
-        <h1 className="mt-3 text-3xl font-bold tracking-tight">Funding &amp; campaigns</h1>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Funding &amp; campaigns</h1>
         <p className="mt-2 max-w-2xl text-base-content/70">
           Support LifeDrop&apos;s work with a contribution. Payments run through the SSLCommerz
           hosted checkout (sandbox), and only payments verified by the gateway are recorded here.

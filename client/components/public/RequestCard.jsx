@@ -30,7 +30,18 @@ export default function RequestCard({ request }) {
         </div>
 
         <p className="flex items-start gap-1.5 text-sm text-base-content/70">
-          <span aria-hidden="true">📍</span>
+          <svg
+            viewBox="0 0 24 24"
+            className="mt-0.5 h-4 w-4 shrink-0"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 21s-6.5-5.4-6.5-10.2a6.5 6.5 0 0 1 13 0C18.5 15.6 12 21 12 21Zm0-8.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z" />
+          </svg>
           <span>
             {request.recipientDistrict}
             {request.recipientUpazila ? `, ${request.recipientUpazila}` : ''}

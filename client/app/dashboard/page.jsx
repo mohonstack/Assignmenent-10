@@ -60,19 +60,19 @@ function StaffHome() {
           <p className="text-sm text-base-content/60">Platform overview — statistics for admins and volunteers.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/dashboard/all-blood-donation-request" className="btn btn-primary btn-sm" data-testid="quick-all-requests">
+          <Link href="/dashboard/all-blood-donation-request" className="btn btn-primary btn-sm rounded-full" data-testid="quick-all-requests">
             All donation requests
           </Link>
-          <Link href="/dashboard/all-users" className="btn btn-outline btn-sm" data-testid="quick-all-users">
+          <Link href="/dashboard/all-users" className="btn btn-outline btn-sm rounded-full" data-testid="quick-all-users">
             Manage users
           </Link>
         </div>
       </header>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard icon="🩸" label="Total donors" value={stats.totalDonors} testid="stat-donors" />
-        <StatCard icon="💰" label="Total funding" value={formatTaka(stats.totalFunding)} hint="Verified payments only" testid="stat-funding" />
-        <StatCard icon="📝" label="Total donation requests" value={stats.totalDonationRequests} testid="stat-requests" />
+        <StatCard icon="drop" label="Total donors" value={stats.totalDonors} testid="stat-donors" />
+        <StatCard icon="funding" label="Total funding" value={formatTaka(stats.totalFunding)} hint="Verified payments only" testid="stat-funding" />
+        <StatCard icon="requests" label="Total donation requests" value={stats.totalDonationRequests} testid="stat-requests" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -101,7 +101,7 @@ function DonorHome({ user }) {
     <div className="flex flex-col gap-6" data-testid="donor-home">
       <header className="rounded-box border border-base-300 bg-base-100 p-6 shadow-sm">
         <h1 className="text-2xl font-bold" data-testid="welcome-message">
-          Welcome back, {user.name} 👋
+          Welcome back, {user.name}
         </h1>
         <p className="mt-1 text-sm text-base-content/60">
           Thank you for being part of the blood donation community.
@@ -126,14 +126,25 @@ function DonorHome({ user }) {
           className="flex flex-col items-center gap-3 rounded-box border border-dashed border-base-300 bg-base-100 p-8 text-center"
           data-testid="dashboard-empty"
         >
-          <span className="text-4xl" aria-hidden="true">
-            🩸
+          <span className="grid h-14 w-14 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-7 w-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 3.5s-6.5 7-6.5 10.9a6.5 6.5 0 0 0 13 0C18.5 10.5 12 3.5 12 3.5Z" />
+              <path d="M9.2 14.6h1.6l.9-1.6 1.3 3.1.9-1.5h1.3" />
+            </svg>
           </span>
           <p className="font-semibold">No donation requests yet</p>
           <p className="text-sm text-base-content/70">
             Create your first request and donors can accept it.
           </p>
-          <Link href="/dashboard/create-donation-request" className="btn btn-primary btn-sm">
+          <Link href="/dashboard/create-donation-request" className="btn btn-primary btn-sm rounded-full">
             Create a request
           </Link>
         </div>

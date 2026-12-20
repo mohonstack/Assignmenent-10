@@ -40,8 +40,28 @@ export default function RequestsTable({
 }) {
   if (!requests.length) {
     return (
-      <div className="rounded-box border border-base-300 bg-base-100 p-8 text-center" data-testid="requests-empty">
-        <p className="font-semibold">{emptyTitle}</p>
+      <div
+        className="rounded-box border border-dashed border-base-300 bg-base-100 p-8 text-center"
+        data-testid="requests-empty"
+      >
+        <span
+          className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-primary/10 text-primary"
+          aria-hidden="true"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-6 w-6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 3.5s-6.5 7-6.5 10.9a6.5 6.5 0 0 0 13 0C18.5 10.5 12 3.5 12 3.5Z" />
+            <path d="M9.2 14.6h1.6l.9-1.6 1.3 3.1.9-1.5h1.3" />
+          </svg>
+        </span>
+        <p className="mt-3 font-semibold">{emptyTitle}</p>
         <p className="mt-1 text-sm text-base-content/70">{emptyBody}</p>
       </div>
     );

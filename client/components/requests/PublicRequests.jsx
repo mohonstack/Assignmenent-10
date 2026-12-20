@@ -72,9 +72,23 @@ export default function PublicRequests() {
         className="mt-8 rounded-2xl border border-dashed border-base-300 bg-base-200/60 p-12 text-center"
         data-testid="public-requests-empty"
       >
-        <div className="text-4xl" aria-hidden="true">
-          🩸
-        </div>
+        <span
+          className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-primary/10 text-primary"
+          aria-hidden="true"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-7 w-7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 3.5s-6.5 7-6.5 10.9a6.5 6.5 0 0 0 13 0C18.5 10.5 12 3.5 12 3.5Z" />
+            <path d="M9.2 14.6h1.6l.9-1.6 1.3 3.1.9-1.5h1.3" />
+          </svg>
+        </span>
         <h2 className="mt-3 text-lg font-bold">No open donation requests right now</h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-base-content/70">
           When someone needs blood they post a request here — it disappears the moment a donor

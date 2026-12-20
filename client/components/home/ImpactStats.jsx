@@ -40,7 +40,7 @@ export default function ImpactStats() {
         {ITEMS.map((item) => {
           const value = stats && Number.isFinite(stats[item.key]) ? stats[item.key].toLocaleString('en-US') : '—';
           return (
-            <div key={item.key} className="text-center">
+            <div key={item.key} className="text-center sm:text-left">
               <p
                 className="text-4xl font-extrabold tracking-tight text-primary sm:text-5xl"
                 data-testid={item.testid}

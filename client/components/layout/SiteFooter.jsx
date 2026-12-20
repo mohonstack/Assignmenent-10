@@ -5,6 +5,7 @@
  */
 import Link from 'next/link';
 import LogoMark from '@/components/layout/LogoMark';
+import SocialLink from '@/components/ui/SocialLink';
 import { CONTACT, SITE_NAME, SITE_TAGLINE, SOCIALS } from '@/data/site';
 
 function FooterColumn({ title, children }) {
@@ -26,25 +27,12 @@ function FooterLink({ href, children }) {
   );
 }
 
-function SocialIcon({ label, href }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      aria-label={label}
-      className="grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white/80 transition hover:bg-primary hover:text-white"
-    >
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
-        <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 0 1 7 7 7 7 0 0 1-7 7 7 7 0 0 1-7-7 7 7 0 0 1 7-7Zm0 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
-      </svg>
-    </a>
-  );
-}
+const SOCIAL_CLASSES =
+  'grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white/80 transition hover:bg-primary hover:text-white';
 
 export default function SiteFooter() {
   return (
-    <footer className="bg-[#160b0d] text-[#f6e7e9]">
+    <footer className="bg-ink text-ink-content">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2 lg:col-span-1">
           <div className="flex items-center gap-2">
@@ -57,7 +45,12 @@ export default function SiteFooter() {
           </p>
           <div className="mt-4 flex gap-2">
             {SOCIALS.map((social) => (
-              <SocialIcon key={social.label} {...social} />
+              <SocialLink
+                key={social.label}
+                label={social.label}
+                href={social.href}
+                className={SOCIAL_CLASSES}
+              />
             ))}
           </div>
         </div>

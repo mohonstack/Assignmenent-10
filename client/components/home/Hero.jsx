@@ -26,6 +26,40 @@ function HeartbeatDrop({ className = '' }) {
   );
 }
 
+/** Small white line icon inside a hero fact chip (stroke = currentColor). */
+function ChipIcon({ children }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="mr-1.5 inline-block h-4 w-4 align-[-2px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const CHIP_ICONS = {
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  heart: <path d="M12 20.3 4.9 13.2a4.8 4.8 0 0 1 0-6.8 4.8 4.8 0 0 1 6.8 0l.3.3.3-.3a4.8 4.8 0 0 1 6.8 0 4.8 4.8 0 0 1 0 6.8Z" />,
+  repeat: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+      <path d="M20 4.5V9h-4.5" />
+    </>
+  ),
+};
+
 function Chip({ className, children }) {
   return (
     <span
@@ -38,14 +72,13 @@ function Chip({ className, children }) {
 
 export default function Hero() {
   return (
-    <section className="relative overflow-hidden bg-[linear-gradient(135deg,#7f1d1d_0%,#b91c1c_55%,#dc2626_100%)] text-white">
+    <section className="ld-hero relative overflow-hidden text-white">
       {/* Decorative layers */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 opacity-25 [background-image:radial-gradient(circle_at_25%_25%,rgba(255,255,255,0.9)_1.5px,transparent_1.5px)] [background-size:30px_30px]"
       />
       <div aria-hidden="true" className="absolute -left-28 -top-28 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-      <div aria-hidden="true" className="absolute -bottom-40 -right-24 h-96 w-96 rounded-full bg-black/25 blur-3xl" />
 
       <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-2 md:py-24">
         {/* Copy */}
@@ -71,7 +104,7 @@ export default function Hero() {
             </Link>
             <Link
               href="/search"
-              className="btn rounded-full border-white/70 px-7 text-white hover:border-white hover:bg-white/10"
+              className="btn rounded-full border border-white/70 bg-transparent px-7 text-white hover:border-white hover:bg-white/15"
               data-testid="hero-search"
             >
               Search donors
@@ -96,9 +129,18 @@ export default function Hero() {
             style={{ animationDelay: '1.4s' }}
           />
           <HeartbeatDrop className="anim-float absolute inset-0 m-auto h-full w-full drop-shadow-2xl" />
-          <Chip className="anim-float left-0 top-6">⏱ 10-minute donation</Chip>
-          <Chip className="anim-float-slow right-0 top-1/3">❤️ Up to 3 lives</Chip>
-          <Chip className="anim-float-slow bottom-6 left-4">🔄 Every 8–12 weeks</Chip>
+          <Chip className="anim-float left-0 top-6">
+            <ChipIcon>{CHIP_ICONS.clock}</ChipIcon>
+            10-minute donation
+          </Chip>
+          <Chip className="anim-float-slow right-0 top-1/3">
+            <ChipIcon>{CHIP_ICONS.heart}</ChipIcon>
+            Up to 3 lives
+          </Chip>
+          <Chip className="anim-float-slow bottom-6 left-4">
+            <ChipIcon>{CHIP_ICONS.repeat}</ChipIcon>
+            Every 8–12 weeks
+          </Chip>
         </div>
       </div>
 
