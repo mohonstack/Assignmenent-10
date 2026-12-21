@@ -19,10 +19,36 @@
  */
 const env = require('../../config/env');
 const ApiError = require('../../utils/ApiError');
+const logger = require('../../utils/logger');
 
 const INIT_PATH = '/gwprocess/v4/api.php';
 const VALIDATE_PATH = '/validator/api/validationserverAPI.php';
 const REQUEST_TIMEOUT_MS = 15000;
+
+/**
+ * Log WHY a gateway fetch failed — enough to tell DNS failure (ENOTFOUND),
+ * connect timeout (ETIMEDOUT / UND_ERR_CONNECT_TIMEOUT), refusal, etc.
+ * apart in `vercel logs`, without leaking anything: only the gateway HOST
+ * is logged (never the full URL — the validation URL embeds store_passwd),
+ * and query strings are stripped from error messages.
+ *
+ * @param {string} where which call failed (createSession / validatePayment)
+ * @param {unknown} err the fetch rejection
+ */
+function logGatewayUnreachable(where, err) {
+  let host = '(unparseable)';
+  try {
+    host = new URL(baseUrl()).host;
+  } catch {
+    /* keep the placeholder — a bad base URL is itself the clue */
+  }
+  const cause = (err && typeof err === 'object' && err.cause) || err || {};
+  const code = cause.code || err?.name || 'UNKNOWN';
+  const message = String(cause.message || err?.message || '')
+    .replace(/\?[^\s"']*/g, '?…') // never echo a query string (secrets live there)
+    .slice(0, 200);
+  logger.error(`SSLCommerz ${where} unreachable → ${host} [${code}] ${message}`.trim());
+}
 
 /** Gateway credentials present? (init is refused with 503 until they are). */
 function isConfigured() {
@@ -59,7 +85,8 @@ async function createSession(fields) {
       body,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-  } catch {
+  } catch (err) {
+    logGatewayUnreachable('createSession', err);
     throw new ApiError(502, 'Could not reach the payment gateway');
   }
 
@@ -94,7 +121,8 @@ async function validatePayment(valId) {
   let res;
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  } catch {
+  } catch (err) {
+    logGatewayUnreachable('validatePayment', err);
     return null;
   }
   if (!res.ok) return null;

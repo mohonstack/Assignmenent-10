@@ -95,6 +95,24 @@ async function initializePayment(user, amount) {
     throw new ApiError(503, 'Payment gateway is not configured — set SSLCOMMERZ_STORE_ID / SSLCOMMERZ_STORE_PASSWORD');
   }
 
+  // Production must never hand the gateway localhost callback URLs: if
+  // BETTER_AUTH_URL is unset/localhost here, every success/fail/cancel/IPN
+  // URL in the transaction would point at localhost and could never be
+  // reached. Refuse BEFORE a pending transaction is written.
+  if (env.IS_PRODUCTION) {
+    let callbackHost = '';
+    try {
+      callbackHost = new URL(`${env.BETTER_AUTH_URL}/api/v1/funding/payments/success`).hostname;
+    } catch {
+      callbackHost = '';
+    }
+    const isLocalhost =
+      callbackHost === 'localhost' || callbackHost === '127.0.0.1' || callbackHost === '::1' || callbackHost === '[::1]';
+    if (!callbackHost || isLocalhost) {
+      throw new ApiError(503, 'Payment callbacks are misconfigured — set BETTER_AUTH_URL to the deployed backend URL');
+    }
+  }
+
   // Defence in depth: the route validates too, but the amount that reaches
   // the gateway is always re-checked here (requirement: server-side validation).
   const value = normalizeAmount(amount);
