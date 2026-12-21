@@ -7,7 +7,7 @@
  *   - payload: three totals + requestsByStatus + donorsByBloodGroup
  *   - consistency: status counts sum to the request total, blood-group
  *     counts never exceed the donor total, funding is the verified sum
- *     (0 with no verified records).
+ *     (matches the DB even when it already holds real verified payments).
  */
 const BASE = 'http://localhost:5000';
 const results = [];
@@ -116,7 +116,18 @@ check('totalDonors is a non-negative integer',
 check('totalDonationRequests is a non-negative integer',
   Number.isInteger(data.totalDonationRequests) && data.totalDonationRequests >= created.length,
   `got ${data.totalDonationRequests}`);
-check('totalFunding is 0 with no verified funding records', data.totalFunding === 0, `got ${data.totalFunding}`);
+// The dev database may already hold REAL verified payments (the developer's
+// own test donations), so assert the counter equals the actual verified sum
+// instead of a hard 0 — the endpoint must reflect the data that exists.
+const verifiedSum =
+  (
+    await db
+      .collection('funding')
+      .aggregate([{ $match: { status: 'verified' } }, { $group: { _id: null, sum: { $sum: '$amount' } } }])
+      .toArray()
+  )[0]?.sum || 0;
+check('totalFunding equals the verified funding sum', data.totalFunding === verifiedSum,
+  `got ${data.totalFunding}, verified sum ${verifiedSum}`);
 
 const byStatus = data.requestsByStatus || {};
 const STATUS_KEYS = ['pending', 'inprogress', 'done', 'canceled'];

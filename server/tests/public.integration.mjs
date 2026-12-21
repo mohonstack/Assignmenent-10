@@ -12,7 +12,8 @@
  *       (case-insensitive but exact) · blocked donors excluded · card-only
  *       fields (no email/role/status) · paging
  *   GET /api/v1/stats/home
- *     - 200 without a token · four counters, funding stays 0, pending ≤ total
+ *     - 200 without a token · four counters, funding matches the verified
+ *       sum, pending ≤ total
  */
 const BASE = 'http://localhost:5000';
 const results = [];
@@ -268,8 +269,17 @@ check('pendingRequests is an integer ≥ 0 and ≤ total',
   `pending=${homeData.pendingRequests} total=${homeData.totalDonationRequests}`);
 check('pendingRequests includes our 2 open requests', homeData.pendingRequests >= 2,
   `got ${homeData.pendingRequests}`);
-check('totalFunding is 0 with no verified funding records', homeData.totalFunding === 0,
-  `got ${homeData.totalFunding}`);
+// The dev database may already hold REAL verified payments, so the public
+// counter must equal the actual verified sum rather than a hard 0.
+const homeVerifiedSum =
+  (
+    await db
+      .collection('funding')
+      .aggregate([{ $match: { status: 'verified' } }, { $group: { _id: null, sum: { $sum: '$amount' } } }])
+      .toArray()
+  )[0]?.sum || 0;
+check('totalFunding equals the verified funding sum', homeData.totalFunding === homeVerifiedSum,
+  `got ${homeData.totalFunding}, verified sum ${homeVerifiedSum}`);
 
 const donorHome = await api(HOME, { token: requester.token });
 check('signed-in donor gets the same 200', donorHome.status === 200, `got ${donorHome.status}`);

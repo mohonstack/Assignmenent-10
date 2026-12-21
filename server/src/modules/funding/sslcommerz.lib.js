@@ -112,4 +112,60 @@ function isPaidStatus(status) {
   return status === 'VALID' || status === 'VALIDATED';
 }
 
-module.exports = { isConfigured, baseUrl, createSession, validatePayment, isPaidStatus };
+/** Checkout-page probe timeout — the page normally answers in well under 1s. */
+const CHECKOUT_VERIFY_TIMEOUT_MS = 6000;
+
+/**
+ * Confirm a hosted-checkout URL actually serves the checkout UI.
+ *
+ * The sandbox occasionally answers a just-created session's page with its
+ * generic JSON error envelope
+ *   { success:false, message:"Server Error: …", meta:{ api_version:"v1", … } }
+ * instead of the checkout HTML. A browser navigated there would be stranded
+ * on raw gateway JSON with no way back to the app, so the service probes the
+ * URL before handing it to the client.
+ *
+ * @param {string} url redirectGatewayURL / GatewayPageURL from createSession
+ * @returns {Promise<boolean|null>} false ONLY when the gateway confirmedly
+ *   serves its error envelope; true when the page looks fine (HTML or any
+ *   non-envelope body); null when the probe itself could not run (network
+ *   hiccup) — callers must treat null as "unknown" and NOT block, because
+ *   the browser may still succeed.
+ */
+async function verifyCheckoutUrl(url) {
+  let res;
+  try {
+    res = await fetch(url, {
+      headers: { 'User-Agent': 'LifeDrop-checkout-verify/1.0' },
+      signal: AbortSignal.timeout(CHECKOUT_VERIFY_TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+
+  let text;
+  try {
+    text = await res.text();
+  } catch {
+    return null;
+  }
+
+  try {
+    const body = JSON.parse(text);
+    if (body && body.success === false && body.meta && body.meta.api_version) {
+      return false; // the gateway's own error envelope — page is broken
+    }
+  } catch {
+    /* not JSON → checkout HTML (or anything else non-envelope) → fine */
+  }
+  return true;
+}
+
+module.exports = {
+  isConfigured,
+  baseUrl,
+  createSession,
+  validatePayment,
+  isPaidStatus,
+  verifyCheckoutUrl,
+};

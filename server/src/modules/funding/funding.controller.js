@@ -37,22 +37,36 @@ function redirectBack(res, status, tranId) {
   return res.redirect(`${base}/funding?${query}`);
 }
 
+/**
+ * Browser callbacks reach us two ways: a GET redirect carrying tran_id /
+ * val_id / status in the query string, OR the gateway completion page's
+ * auto-submitting POST form carrying the same fields in the BODY (no query).
+ * Read both — but never trust either: handleBrowserCallback re-validates
+ * val_id with the gateway's validation API before recording anything.
+ */
+function callbackPayload(req) {
+  return { ...req.query, ...req.body };
+}
+
 /** GET|POST /payments/success — verify before ever showing "success". */
 const success = asyncHandler(async (req, res) => {
-  const { status } = await service.handleBrowserCallback('success', req.query);
-  return redirectBack(res, status, req.query.tran_id);
+  const payload = callbackPayload(req);
+  const { status } = await service.handleBrowserCallback('success', payload);
+  return redirectBack(res, status, payload.tran_id);
 });
 
 /** GET|POST /payments/fail. */
 const fail = asyncHandler(async (req, res) => {
-  const { status } = await service.handleBrowserCallback('fail', req.query);
-  return redirectBack(res, status, req.query.tran_id);
+  const payload = callbackPayload(req);
+  const { status } = await service.handleBrowserCallback('fail', payload);
+  return redirectBack(res, status, payload.tran_id);
 });
 
 /** GET|POST /payments/cancel. */
 const cancel = asyncHandler(async (req, res) => {
-  const { status } = await service.handleBrowserCallback('cancel', req.query);
-  return redirectBack(res, status, req.query.tran_id);
+  const payload = callbackPayload(req);
+  const { status } = await service.handleBrowserCallback('cancel', payload);
+  return redirectBack(res, status, payload.tran_id);
 });
 
 /** POST /payments/ipn — gateway → us, always re-validated server-side. */

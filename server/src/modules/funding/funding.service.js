@@ -157,8 +157,34 @@ async function initializePayment(user, amount) {
     throw err;
   }
 
-  const redirectUrl = session?.redirectGatewayURL || session?.GatewayPageURL;
+  // Prefer GatewayPageURL: it is the documented hosted checkout ("the main
+  // URL which you will use for the integration") where the donor picks a
+  // payment method. The bare redirectGatewayURL instead drops the donor on
+  // an OTP page with NO gateway chosen (cardname= empty) — a dead end whose
+  // completion endpoint answers with the gateway's JSON error envelope
+  // (observed: {"success":false,…,"meta":{"api_version":"v1"}}), stranding
+  // the payer on raw gateway JSON. Fall back to it only if the documented
+  // URL is missing.
+  const redirectUrl = session?.GatewayPageURL || session?.redirectGatewayURL;
   if (session?.status === 'SUCCESS' && redirectUrl) {
+    // The gateway can serve its JSON error page instead of the checkout UI
+    // for a just-created session (observed on the sandbox). Navigating there
+    // strands the user on raw gateway JSON, so probe the URL first: retry
+    // once after a short delay (session propagation), and only refuse when
+    // the gateway confirmedly serves the error envelope both times. A probe
+    // that could not run (null) never blocks — the browser may still succeed.
+    let servesCheckout = await ssl.verifyCheckoutUrl(redirectUrl);
+    if (servesCheckout === false) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      servesCheckout = await ssl.verifyCheckoutUrl(redirectUrl);
+    }
+    if (servesCheckout === false) {
+      await markFailed(tranId, 'checkout page unavailable').catch(() => {});
+      throw new ApiError(
+        502,
+        'The payment gateway checkout is temporarily unavailable — please try again'
+      );
+    }
     return { tranId, redirectUrl };
   }
 
