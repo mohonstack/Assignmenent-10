@@ -37,8 +37,9 @@ export default function LoginPage() {
       // page's sign-in CTA). Read from window.location — no useSearchParams,
       // so no Suspense boundary is needed at build time. Only same-site
       // absolute paths are allowed (never //host or scheme URLs).
+      // Default landing after sign-in: the home page (not the profile).
       const next = new URLSearchParams(window.location.search).get('next');
-      const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard/profile';
+      const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
       router.replace(safeNext);
     } catch (err) {
       setError(err?.message || 'Sign in failed');

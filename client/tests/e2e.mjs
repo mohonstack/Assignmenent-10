@@ -388,8 +388,9 @@ async function main() {
     await typeInto(cdp, '#login-email', EMAIL);
     await typeInto(cdp, '#login-password', PASSWORD);
     await click(cdp, `button[type="submit"]`);
-    await waitFor(cdp, `location.pathname === '/dashboard/profile'`, 25000, 'redirect after login');
-    check('login returns to /dashboard/profile', (await pathOf(cdp)) === '/dashboard/profile');
+    await waitFor(cdp, `location.pathname === '/'`, 25000, 'redirect after login');
+    check('login returns to the home page', (await pathOf(cdp)) === '/');
+    await goto(cdp, '/dashboard/profile');
     await waitFor(cdp, `document.querySelector('#profile-name')?.value?.length > 0`, 20000, 'profile after login');
     check('profile loads after re-login', (await valueOf(cdp, '#profile-name')) === NEW_NAME);
 
