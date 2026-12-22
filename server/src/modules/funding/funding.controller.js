@@ -34,7 +34,12 @@ function redirectBack(res, status, tranId) {
   const query = `payment=${encodeURIComponent(status)}${
     tranId ? `&tran_id=${encodeURIComponent(tranId)}` : ''
   }`;
-  return res.redirect(`${base}/funding?${query}`);
+  // Explicit status: on Vercel the runtime decorates res.redirect with its
+  // own helper (own property, shadows Express's) that treats a URL-only call
+  // as 307 with an empty body. Passing 302 keeps local and production
+  // behaviour identical, and lets browsers turn the gateway's POST callback
+  // into a page-load GET on the frontend.
+  return res.redirect(302, `${base}/funding?${query}`);
 }
 
 /**
