@@ -9,7 +9,8 @@
  * So Express verifies the way any OAuth resource server does: fetch the JWKS
  * (cached + rotation-aware by jose) and verify signature, issuer and audience.
  */
-const { createRemoteJWKSet, jwtVerify } = require('jose');
+const { getEsmDeps } = require('./esm');
+const { createRemoteJWKSet, jwtVerify } = getEsmDeps();
 
 const env = require('../config/env');
 

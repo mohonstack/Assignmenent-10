@@ -11,7 +11,8 @@
  */
 const express = require('express');
 const cors = require('cors');
-const { toNodeHandler } = require('better-auth/node');
+const { getEsmDeps } = require('./lib/esm');
+const { toNodeHandler } = getEsmDeps();
 
 const env = require('./config/env');
 const { corsOptions } = require('./config/cors');

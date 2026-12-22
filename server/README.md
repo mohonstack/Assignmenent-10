@@ -224,11 +224,29 @@ canceled`; terminal states answer `409`; aliases (`cancelled`, `in_progress`,
 stored attempt before writing; unique `transactionId` + paid-guard make replays
 idempotent; `totalFunding` sums verified records only.
 
+## Troubleshooting
+
+**`querySrv ECONNREFUSED _mongodb._tcp.…` at startup** — Node's DNS resolver
+(c-ares) is pointed at a server that is no longer listening (commonly
+`127.0.0.1:53` left behind by a proxy/VPN tool), while the OS resolver still
+works, so `nslookup` succeeds but the MongoDB driver's SRV lookup fails. The
+server probes the resolver on connect and, only if it is dead *and* a public
+fallback answers, switches Node's DNS (`DNS resolver … is not answering —
+switched Node's DNS to 8.8.8.8`). Fix the root cause on the machine too
+(`ipconfig /all` → your adapter's DNS servers) so other tools are unaffected.
+
+**MongoDB unreachable in development** — the server still boots: it serves
+`/api/health` (status `degraded`), answers every other route with `503`, and
+retries every 5 s, swapping in the full API as soon as the connection
+succeeds — no restart needed. Production still fails fast. Better Auth is only
+assembled once the database is up, so a down database can no longer surface as
+`Unhandled promise rejection: MongoDB is not connected`.
+
 ## Project structure
 
 ```
 server/
-├── server.js               # entry: env → connectDB → app.listen, shutdown hooks
+├── server.js               # entry: env → DNS check → connectDB → listen (standby if DB down) → shutdown hooks
 ├── .env / .env.example     # real env is git-ignored
 ├── src/
 │   ├── app.js              # wiring: cors → logger → Better Auth → routes → 404 → errors

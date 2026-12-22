@@ -144,6 +144,8 @@ const { createRequire } = await import('module');
 // Anchor at this file: resolution then walks up into server/node_modules.
 const require = createRequire(import.meta.url);
 const mongoose = require('mongoose');
+const { ensureResolvableDns } = require('../src/config/dns.js');
+await ensureResolvableDns(); // same resolver fix the server applies
 await mongoose.connect(process.env.DATABASE_URI);
 await mongoose.connection.db.collection('user').updateOne(
   { _id: new mongoose.Types.ObjectId(USER.id) },

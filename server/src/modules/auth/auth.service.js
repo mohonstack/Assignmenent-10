@@ -11,7 +11,8 @@
  * the JWT is what Express API routes verify.
  */
 const mongoose = require('mongoose');
-const { fromNodeHeaders } = require('better-auth/node');
+const { getEsmDeps } = require('../../lib/esm');
+const { fromNodeHeaders } = getEsmDeps();
 
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../utils/logger');

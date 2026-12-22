@@ -125,6 +125,8 @@ async function seedState(state, actor, ownerToken) {
 const { createRequire } = await import('module');
 const require = createRequire(import.meta.url); // anchored here → server/node_modules
 const mongoose = require('mongoose');
+const { ensureResolvableDns } = require('../src/config/dns.js');
+await ensureResolvableDns(); // same resolver fix the server applies
 await mongoose.connect(process.env.DATABASE_URI);
 const db = mongoose.connection;
 

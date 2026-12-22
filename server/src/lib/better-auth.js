@@ -19,13 +19,13 @@
  *  - `trustedOrigins` is REQUIRED for cross-origin browser requests that carry
  *    a session cookie, otherwise Better Auth answers 403 INVALID_ORIGIN.
  */
-const { betterAuth } = require('better-auth');
-const { mongodbAdapter } = require('better-auth/adapters/mongodb');
-const { jwt } = require('better-auth/plugins/jwt');
+const { getEsmDeps } = require('./esm');
+const { betterAuth, mongodbAdapter, jwt } = getEsmDeps();
 const mongoose = require('mongoose');
 
 const env = require('../config/env');
 const { allowedOrigins } = require('../config/cors');
+const logger = require('../utils/logger');
 
 /**
  * Lazy MongoDB handle for the adapter.
@@ -49,6 +49,14 @@ const auth = betterAuth({
 
   // Browser origins allowed to send credentialed (cookie) requests.
   trustedOrigins: allowedOrigins,
+
+  // Cross-origin deployments (e.g. separate *.vercel.app domains) require
+  // SameSite=None; Secure so the session cookie is sent on credentialed calls.
+  advanced: {
+    defaultCookieAttributes: env.IS_PRODUCTION
+      ? { sameSite: 'none', secure: true }
+      : { sameSite: 'lax' },
+  },
 
   database: mongodbAdapter(lazyDb),
 
@@ -102,5 +110,17 @@ const auth = betterAuth({
     }),
   ],
 });
+
+// `betterAuth()` builds the MongoDB adapter during construction (index
+// setup runs right away), so `auth.$context` rejects when MongoDB is not
+// reachable at that moment. Without a handler Node reports it as an
+// unhandled promise rejection; this turns it into one clear log line.
+// Requests awaiting the context still reject and flow through Express's
+// centralized error handler as a 500.
+if (auth.$context && typeof auth.$context.catch === 'function') {
+  auth.$context.catch((err) => {
+    logger.warn(`Better Auth initialization failed: ${err.message}`);
+  });
+}
 
 module.exports = { auth };

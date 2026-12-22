@@ -1,0 +1,6 @@
+# Vercel upload excludes (secrets & heavy dirs — the build reinstalls deps)
+.vercel
+.env
+.env.*
+!.env.example
+node_modules
